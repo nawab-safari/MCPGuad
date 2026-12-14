@@ -1,0 +1,24 @@
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Secrets and locks
+.env
+mcp.lock
+*.snapshot.json
+
+# Temporary files
+/tmp/
+_combined.tar.zst
