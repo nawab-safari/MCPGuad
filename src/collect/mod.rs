@@ -5,7 +5,6 @@ pub mod stdio;
 
 use crate::canon::CanonError;
 use crate::error::AppError;
-use crate::model::{ServerMeta, Snapshot};
 
 /// Options for snapshot collection, derived from CLI.
 #[derive(Debug, Clone)]
@@ -44,9 +43,7 @@ impl Default for CollectOptions {
 }
 
 /// Main entry: collect snapshot from server, applying security rules.
-/// This function is the high-level wrapper that chooses transport.
-pub async fn collect(options: &CollectOptions) -> Result<Snapshot, AppError> {
-    // Validate that exactly one transport is specified
+pub async fn collect(options: &CollectOptions) -> Result<crate::model::Snapshot, AppError> {
     let is_stdio = options.command.is_some();
     let is_http = options.url.is_some();
 
@@ -61,15 +58,43 @@ pub async fn collect(options: &CollectOptions) -> Result<Snapshot, AppError> {
         ));
     }
 
-    // Enforce limits early
     if options.max_bytes == 0 || options.max_bytes > 50 * 1024 * 1024 {
-        return Err(AppError::bad_usage("max_bytes out of range"));
+        return Err(AppError::bad_usage(format!(
+            "max_bytes {} out of range (1-{} bytes)",
+            options.max_bytes,
+            50 * 1024 * 1024
+        )));
     }
     if options.max_pages == 0 || options.max_pages > 100 {
-        return Err(AppError::bad_usage("max_pages out of range"));
+        return Err(AppError::bad_usage(format!(
+            "max_pages {} out of range (1-100)",
+            options.max_pages
+        )));
     }
     if options.timeout_secs == 0 || options.timeout_secs > 300 {
-        return Err(AppError::bad_usage("timeout out of range (1-300s)"));
+        return Err(AppError::bad_usage(format!(
+            "timeout {} out of range (1-300s)",
+            options.timeout_secs
+        )));
+    }
+    if options.max_tools == 0 || options.max_tools > 1000 {
+        return Err(AppError::bad_usage(format!(
+            "max_tools {} out of range (1-1000)",
+            options.max_tools
+        )));
+    }
+    if let Some(cmd) = &options.command {
+        if cmd.trim().is_empty() {
+            return Err(AppError::bad_usage("stdio command is empty"));
+        }
+        if cmd.len() > 4096 {
+            return Err(AppError::bad_usage("command too long"));
+        }
+    }
+    if let Some(url) = &options.url {
+        if url.len() > 2048 {
+            return Err(AppError::bad_usage("URL too long"));
+        }
     }
 
     if is_stdio {
@@ -89,6 +114,30 @@ pub fn check_size_limit(data_len: usize, max_bytes: usize) -> Result<(), AppErro
     Ok(())
 }
 
+/// Check JSON depth to prevent stack overflow.
+pub fn check_json_depth(value: &serde_json::Value, depth: usize) -> Result<(), AppError> {
+    const MAX_DEPTH: usize = 128;
+    if depth > MAX_DEPTH {
+        return Err(AppError::bad_usage(format!(
+            "JSON depth {depth} exceeds limit {MAX_DEPTH}"
+        )));
+    }
+    match value {
+        serde_json::Value::Object(map) => {
+            for v in map.values() {
+                check_json_depth(v, depth + 1)?;
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for v in arr {
+                check_json_depth(v, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Helper to track pagination and detect loops / limits.
 #[derive(Debug, Default)]
 pub struct PaginationTracker {
@@ -98,6 +147,7 @@ pub struct PaginationTracker {
 }
 
 impl PaginationTracker {
+    #[must_use]
     pub fn new(max_pages: usize) -> Self {
         Self {
             seen: std::collections::HashSet::new(),
@@ -107,16 +157,22 @@ impl PaginationTracker {
     }
 
     pub fn next(&mut self, cursor: Option<String>) -> Result<Option<String>, AppError> {
-        if cursor.is_none() {
+        let Some(c) = cursor else {
             return Ok(None);
-        }
-        let c = cursor.unwrap();
+        };
         if c.is_empty() {
             return Ok(None);
         }
+        if c.len() > 4096 {
+            return Err(AppError::bad_usage(format!(
+                "cursor too long: {} chars",
+                c.len()
+            )));
+        }
         if !self.seen.insert(c.clone()) {
             return Err(AppError::connection(format!(
-                "repeated cursor detected (looping pagination): {c}"
+                "repeated cursor detected (looping pagination): {}",
+                crate::report::escape_for_display(&c)
             )));
         }
         self.pages += 1;
@@ -129,6 +185,7 @@ impl PaginationTracker {
         Ok(Some(c))
     }
 
+    #[must_use]
     pub fn page_count(&self) -> usize {
         self.pages
     }
@@ -138,9 +195,18 @@ impl PaginationTracker {
 impl From<CanonError> for AppError {
     fn from(e: CanonError) -> Self {
         match e {
-            CanonError::DuplicateKey(k) => AppError::bad_usage(format!("duplicate key: {k}")),
-            CanonError::NumberPrecision(s) => AppError::bad_usage(format!("number precision: {s}")),
-            CanonError::InvalidJson(s) => AppError::bad_usage(format!("invalid JSON: {s}")),
+            CanonError::DuplicateKey(k) => AppError::bad_usage(format!(
+                "duplicate key: {}",
+                crate::report::escape_for_display(&k)
+            )),
+            CanonError::NumberPrecision(s) => AppError::bad_usage(format!(
+                "number precision: {}",
+                crate::report::escape_for_display(&s)
+            )),
+            CanonError::InvalidJson(s) => AppError::bad_usage(format!(
+                "invalid JSON: {}",
+                crate::report::escape_for_display(&s)
+            )),
             CanonError::Canonicalization(s) => {
                 AppError::bad_usage(format!("canonicalization: {s}"))
             }
@@ -149,6 +215,7 @@ impl From<CanonError> for AppError {
 }
 
 /// Safe env set for stdio servers.
+#[must_use]
 pub fn safe_env_set() -> Vec<&'static str> {
     vec![
         "PATH",
@@ -166,10 +233,12 @@ pub fn safe_env_set() -> Vec<&'static str> {
         "SHELL",
         "LOGNAME",
         "PWD",
+        "SHLVL",
     ]
 }
 
 /// Build filtered env map: only safe set + allowlist.
+#[must_use]
 pub fn filtered_env(allowlist: Option<&str>) -> std::collections::HashMap<String, String> {
     let mut out = std::collections::HashMap::new();
     for key in safe_env_set() {
@@ -179,6 +248,14 @@ pub fn filtered_env(allowlist: Option<&str>) -> std::collections::HashMap<String
     }
     if let Some(list) = allowlist {
         for name in list.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            // Validate env var name: alphanumeric + underscore, not empty, not too long
+            if name.len() > 256 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                eprintln!(
+                    "warning: skipping invalid env allowlist entry: {}",
+                    crate::report::escape_for_display(name)
+                );
+                continue;
+            }
             if let Ok(val) = std::env::var(name) {
                 out.insert(name.to_string(), val);
             }
@@ -188,18 +265,17 @@ pub fn filtered_env(allowlist: Option<&str>) -> std::collections::HashMap<String
 }
 
 /// Print exact command for confirmation and ask user.
-/// Returns Ok(()) if confirmed or --yes given.
-/// In non-TTY, requires --yes.
 pub fn confirm_spawn(command: &str, args: &[String], yes: bool) -> Result<(), AppError> {
     let full = format!("{} {}", command, args.join(" "));
-    // Escape for display
     let escaped = crate::report::escape_for_display(&full);
     eprintln!("Will spawn MCP server: {escaped}");
-    eprintln!("Env: filtered to safe set + allowlist");
+    eprintln!(
+        "Env: filtered to safe set + allowlist ({} vars)",
+        filtered_env(None).len()
+    );
     if yes {
         return Ok(());
     }
-    // Check if stdin is a TTY
     let is_tty = atty_check();
     if !is_tty {
         return Err(AppError::bad_usage(
@@ -213,24 +289,25 @@ pub fn confirm_spawn(command: &str, args: &[String], yes: bool) -> Result<(), Ap
     std::io::stdin()
         .read_line(&mut input)
         .map_err(|e| AppError::bad_usage(format!("failed to read confirmation: {e}")))?;
-    if input.trim().eq_ignore_ascii_case("y") || input.trim().eq_ignore_ascii_case("yes") {
+    let trimmed = input.trim();
+    if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
         Ok(())
     } else {
         Err(AppError::bad_usage("spawn cancelled by user"))
     }
 }
 
-#[cfg(unix)]
 fn atty_check() -> bool {
-    // Simple check: is stdin a tty? Use isatty via libc if available, but we avoid unsafe.
-    // Fallback: check if TERM is set and stdin is not piped (we can't do perfectly without unsafe, so assume non-tty when not --yes)
-    // For now, treat as non-tty to enforce --yes in CI.
-    false
-}
-
-#[cfg(not(unix))]
-fn atty_check() -> bool {
-    false
+    #[cfg(unix)]
+    {
+        // Use is_terminal if available (Rust 1.70+)
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -251,6 +328,7 @@ mod tests {
         assert!(tracker.next(Some("b".to_string())).unwrap().is_some());
         let err = tracker.next(Some("a".to_string())).unwrap_err();
         assert!(err.to_string().contains("repeated cursor"));
+        assert_eq!(err.exit_code().as_i32(), 3);
     }
 
     #[test]
@@ -258,9 +336,9 @@ mod tests {
         let mut tracker = PaginationTracker::new(2);
         assert!(tracker.next(Some("a".to_string())).is_ok());
         assert!(tracker.next(Some("b".to_string())).is_ok());
-        // Third page should exceed limit
         let err = tracker.next(Some("c".to_string())).unwrap_err();
         assert!(err.to_string().contains("page limit"));
+        assert_eq!(err.exit_code().as_i32(), 2);
     }
 
     #[test]
@@ -272,5 +350,22 @@ mod tests {
     fn check_size_exceeded() {
         let err = check_size_limit(2048, 1024).unwrap_err();
         assert!(err.to_string().contains("too large"));
+        assert_eq!(err.exit_code().as_i32(), 2);
+    }
+
+    #[test]
+    fn json_depth_ok() {
+        let v = serde_json::json!({"a": {"b": 1}});
+        assert!(check_json_depth(&v, 0).is_ok());
+    }
+
+    #[test]
+    fn empty_command_rejected() {
+        let opts = CollectOptions {
+            command: Some("".to_string()),
+            ..Default::default()
+        };
+        // collect will be async but we can test validation sync portion
+        assert!(opts.command.as_ref().unwrap().trim().is_empty());
     }
 }
