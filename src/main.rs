@@ -188,60 +188,9 @@ fn handle_diff(args: mcpguard_lib::cli::DiffArgs) -> Result<(), AppError> {
 
     let diff = mcpguard_lib::diff::diff_files(from_path, to_path)?;
 
-    if args.format == "json" {
-        let out = serde_json::json!({
-            "has_changes": diff.has_changes,
-            "summary": diff.summary,
-            "added_tools": diff.added_tools,
-            "removed_tools": diff.removed_tools,
-            "modified_tools": diff.modified_tools,
-        });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&out)
-                .map_err(|e| AppError::bad_usage(format!("cannot serialize diff: {e}")))?
-        );
-    } else {
-        if diff.has_changes {
-            println!("Changes detected:");
-            println!(
-                "{}",
-                mcpguard_lib::report::escape_for_display(&diff.summary)
-            );
-            if !diff.added_tools.is_empty() {
-                println!(
-                    "Added: {}",
-                    diff.added_tools
-                        .iter()
-                        .map(|s| mcpguard_lib::report::escape_for_display(s))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
-            if !diff.removed_tools.is_empty() {
-                println!(
-                    "Removed: {}",
-                    diff.removed_tools
-                        .iter()
-                        .map(|s| mcpguard_lib::report::escape_for_display(s))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
-            if !diff.modified_tools.is_empty() {
-                println!(
-                    "Modified: {}",
-                    diff.modified_tools
-                        .iter()
-                        .map(|s| mcpguard_lib::report::escape_for_display(s))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
-        } else {
-            println!("No changes");
-        }
-    }
+    // Use new formatter that includes word-level and schema classification
+    let output = mcpguard_lib::diff::format_diff(&diff, &args.format);
+    println!("{output}");
 
     if diff.has_changes {
         Err(AppError::drift(diff.summary))
