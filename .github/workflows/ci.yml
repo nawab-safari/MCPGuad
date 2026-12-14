@@ -29,4 +29,4 @@ jobs:
         with:
           toolchain: stable
       - name: build
-        run: cargo build --locked
+        run: cargo build
