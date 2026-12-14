@@ -1,0 +1,7 @@
+[policy]
+fail_level = "medium"
+ignored_rules = []
+max_bytes = 1048576
+max_pages = 10
+max_tools = 100
+timeout_secs = 30

@@ -1,0 +1,57 @@
+name: Build musl + checksum
+
+on:
+  push:
+    branches: [main, arena/*]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  build-musl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Install musl-tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build static musl
+        run: cargo build --release --target x86_64-unknown-linux-musl --locked
+      - name: Strip and checksum
+        run: |
+          cp target/x86_64-unknown-linux-musl/release/mcpguard ./mcpguard-x86_64-unknown-linux-musl
+          strip ./mcpguard-x86_64-unknown-linux-musl || true
+          sha256sum ./mcpguard-x86_64-unknown-linux-musl > ./mcpguard-x86_64-unknown-linux-musl.sha256
+          cat ./mcpguard-x86_64-unknown-linux-musl.sha256
+          ls -lh ./mcpguard-x86_64-unknown-linux-musl
+      - name: Test binary
+        run: |
+          ./mcpguard-x86_64-unknown-linux-musl --help
+          ./mcpguard-x86_64-unknown-linux-musl --version
+          ./tests/test_readme.sh || echo "readme test needs debug build, skipping musl full"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcpguard-musl
+          path: |
+            ./mcpguard-x86_64-unknown-linux-musl
+            ./mcpguard-x86_64-unknown-linux-musl.sha256
+      - if: github.event_name == 'release'
+        name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ./mcpguard-x86_64-unknown-linux-musl
+            ./mcpguard-x86_64-unknown-linux-musl.sha256
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo fmt --check
+      - run: cargo test -- --nocapture
+      - run: bash tests/test_readme.sh
