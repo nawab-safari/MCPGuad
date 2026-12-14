@@ -1,0 +1,30 @@
+[package]
+name = "mcpguard"
+version = "0.1.0"
+edition = "2021"
+description = "Snapshot MCP server definitions, detect drift after approval, and block unapproved changes in CI"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/nawab-safari/MCPGuad"
+keywords = ["mcp", "security", "cli", "snapshot", "drift"]
+categories = ["command-line-utilities", "security"]
+rust-version = "1.82"
+autotests = false
+
+[[bin]]
+name = "mcpguard"
+path = "src/main.rs"
+doctest = false
+
+[lib]
+name = "mcpguard_lib"
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+clap = { path = "vendor/clap" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "allow", priority = 0 }
