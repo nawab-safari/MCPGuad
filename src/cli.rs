@@ -62,6 +62,7 @@ pub struct ScanArgs {
 pub struct LockArgs {
     pub from: Option<String>,
     pub out: String,
+    pub yes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,6 +115,7 @@ impl Default for LockArgs {
         Self {
             from: None,
             out: "mcp.lock".to_string(),
+            yes: false,
         }
     }
 }
@@ -354,6 +356,7 @@ impl Parser for Cli {
                         s if s.starts_with("--out=") => {
                             a.out = s.trim_start_matches("--out=").to_string();
                         }
+                        "--yes" => a.yes = true,
                         _ => {}
                     }
                 }
