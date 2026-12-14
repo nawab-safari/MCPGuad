@@ -26,11 +26,17 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 serde_json_canonicalizer = "0.4.1"
 sha2 = "0.11"
-rmcp = { version = "3.13", features = ["client", "transport-child-process", "transport-streamable-http-client"] }
-tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 thiserror = "2.0"
 tempfile = "3.0"
+
+# Optional: rmcp for richer transport — not required for core verify/lock/tests
+rmcp = { version = "3.13", optional = true, features = ["client", "transport-child-process", "transport-streamable-http-client"] }
+tokio = { version = "1", optional = true, features = ["full"] }
+
+[features]
+default = []
+rmcp-transport = ["dep:rmcp", "dep:tokio"]
 
 [lints.rust]
 unsafe_code = "forbid"

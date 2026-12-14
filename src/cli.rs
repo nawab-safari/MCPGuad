@@ -26,16 +26,11 @@ impl Subcommand for Commands {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotArgs {
-    /// Stdio command to spawn (after --)
     pub command: Option<String>,
     pub args: Vec<String>,
-    /// HTTP URL for Streamable HTTP transport
     pub url: Option<String>,
-    /// Header env mapping: NAME=ENVVAR (value from env, not logged)
     pub header_env: Vec<String>,
-    /// Output file for snapshot
     pub out: String,
-    /// Transport: auto, stdio, http
     pub transport: String,
     pub env: Option<String>,
     pub yes: bool,
@@ -84,7 +79,7 @@ impl Default for SnapshotArgs {
             env: None,
             yes: false,
             timeout_secs: 30,
-            max_bytes: 1024 * 1024, // 1 MB
+            max_bytes: 1024 * 1024,
             max_pages: 10,
         }
     }
@@ -189,76 +184,115 @@ impl Parser for Cli {
                     }
                     match arg.as_str() {
                         "--url" => {
-                            if let Some(v) = iter.next() {
-                                a.url = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --url".to_string())?;
+                            if v.is_empty() {
+                                return Err("--url value is empty".to_string());
                             }
+                            a.url = Some(v.clone());
                         }
                         s if s.starts_with("--url=") => {
-                            a.url = Some(s.trim_start_matches("--url=").to_string());
+                            let val = s.trim_start_matches("--url=").to_string();
+                            if val.is_empty() {
+                                return Err("--url value is empty".to_string());
+                            }
+                            a.url = Some(val);
                         }
                         "--out" | "-o" => {
-                            if let Some(v) = iter.next() {
-                                a.out = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --out".to_string())?;
+                            if v.is_empty() {
+                                return Err("--out value is empty".to_string());
                             }
+                            a.out = v.clone();
                         }
                         s if s.starts_with("--out=") => {
-                            a.out = s.trim_start_matches("--out=").to_string();
+                            let val = s.trim_start_matches("--out=").to_string();
+                            if val.is_empty() {
+                                return Err("--out value is empty".to_string());
+                            }
+                            a.out = val;
                         }
                         "--transport" => {
-                            if let Some(v) = iter.next() {
-                                a.transport = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --transport".to_string())?;
+                            if !["auto", "stdio", "http"].contains(&v.as_str()) {
+                                return Err(format!(
+                                    "invalid --transport '{v}': expected auto, stdio, http"
+                                ));
                             }
+                            a.transport = v.clone();
                         }
                         s if s.starts_with("--transport=") => {
-                            a.transport = s.trim_start_matches("--transport=").to_string();
+                            let val = s.trim_start_matches("--transport=").to_string();
+                            if !["auto", "stdio", "http"].contains(&val.as_str()) {
+                                return Err(format!(
+                                    "invalid --transport '{val}': expected auto, stdio, http"
+                                ));
+                            }
+                            a.transport = val;
                         }
                         "--env" => {
-                            if let Some(v) = iter.next() {
-                                a.env = Some(v.clone());
-                            }
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --env".to_string())?;
+                            a.env = Some(v.clone());
                         }
                         s if s.starts_with("--env=") => {
                             a.env = Some(s.trim_start_matches("--env=").to_string());
                         }
                         "--header-env" => {
-                            if let Some(v) = iter.next() {
-                                a.header_env.push(v.clone());
-                            }
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --header-env".to_string())?;
+                            validate_header_env_mapping(v)?;
+                            a.header_env.push(v.clone());
                         }
                         s if s.starts_with("--header-env=") => {
-                            a.header_env
-                                .push(s.trim_start_matches("--header-env=").to_string());
+                            let val = s.trim_start_matches("--header-env=").to_string();
+                            validate_header_env_mapping(&val)?;
+                            a.header_env.push(val);
                         }
                         "--yes" => a.yes = true,
                         "--timeout" => {
-                            if let Some(v) = iter.next() {
-                                a.timeout_secs = v.parse().unwrap_or(30);
-                            }
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --timeout".to_string())?;
+                            a.timeout_secs = parse_timeout(v)?;
                         }
                         s if s.starts_with("--timeout=") => {
-                            a.timeout_secs =
-                                s.trim_start_matches("--timeout=").parse().unwrap_or(30);
+                            let val = s.trim_start_matches("--timeout=");
+                            a.timeout_secs = parse_timeout(val)?;
                         }
                         "--max-bytes" => {
-                            if let Some(v) = iter.next() {
-                                a.max_bytes = v.parse().unwrap_or(1024 * 1024);
-                            }
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --max-bytes".to_string())?;
+                            a.max_bytes = parse_max_bytes(v)?;
+                        }
+                        s if s.starts_with("--max-bytes=") => {
+                            let val = s.trim_start_matches("--max-bytes=");
+                            a.max_bytes = parse_max_bytes(val)?;
                         }
                         "--max-pages" => {
-                            if let Some(v) = iter.next() {
-                                a.max_pages = v.parse().unwrap_or(10);
-                            }
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --max-pages".to_string())?;
+                            a.max_pages = parse_max_pages(v)?;
                         }
                         s if s.starts_with("--max-pages=") => {
-                            a.max_pages =
-                                s.trim_start_matches("--max-pages=").parse().unwrap_or(10);
+                            let val = s.trim_start_matches("--max-pages=");
+                            a.max_pages = parse_max_pages(val)?;
+                        }
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for snapshot: {s}"));
                         }
                         _ => {
-                            // If not recognized and not starting with -, treat as command start without --
-                            // For backward compat, allow `snapshot <cmd> <args>` without --
                             if !arg.starts_with('-') && a.command.is_none() {
                                 a.command = Some(arg.clone());
-                                // Collect rest as args
                                 while let Some(rest) = iter.next() {
                                     a.args.push(rest.clone());
                                 }
@@ -271,6 +305,16 @@ impl Parser for Cli {
                     a.command = Some(trailing[0].clone());
                     a.args = trailing[1..].to_vec();
                 }
+                // Validate: must have either command or url
+                if a.command.is_none() && a.url.is_none() {
+                    // Allow missing here; collect will error with proper exit code 2
+                }
+                if a.out.is_empty() {
+                    return Err("--out cannot be empty".to_string());
+                }
+                if a.out.len() > 4096 {
+                    return Err("--out path too long".to_string());
+                }
                 Commands::Snapshot(a)
             }
             "diff" => {
@@ -279,28 +323,59 @@ impl Parser for Cli {
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--from" => {
-                            if let Some(v) = iter.next() {
-                                a.from = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --from".to_string())?;
+                            if v.is_empty() {
+                                return Err("--from value is empty".to_string());
                             }
+                            a.from = Some(v.clone());
                         }
                         s if s.starts_with("--from=") => {
-                            a.from = Some(s.trim_start_matches("--from=").to_string());
+                            let val = s.trim_start_matches("--from=").to_string();
+                            if val.is_empty() {
+                                return Err("--from value is empty".to_string());
+                            }
+                            a.from = Some(val);
                         }
                         "--to" => {
-                            if let Some(v) = iter.next() {
-                                a.to = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --to".to_string())?;
+                            if v.is_empty() {
+                                return Err("--to value is empty".to_string());
                             }
+                            a.to = Some(v.clone());
                         }
                         s if s.starts_with("--to=") => {
-                            a.to = Some(s.trim_start_matches("--to=").to_string());
+                            let val = s.trim_start_matches("--to=").to_string();
+                            if val.is_empty() {
+                                return Err("--to value is empty".to_string());
+                            }
+                            a.to = Some(val);
                         }
                         "--format" => {
-                            if let Some(v) = iter.next() {
-                                a.format = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            if !["text", "json"].contains(&v.as_str()) {
+                                return Err(format!(
+                                    "invalid --format '{v}': expected text or json"
+                                ));
                             }
+                            a.format = v.clone();
                         }
                         s if s.starts_with("--format=") => {
-                            a.format = s.trim_start_matches("--format=").to_string();
+                            let val = s.trim_start_matches("--format=").to_string();
+                            if !["text", "json"].contains(&val.as_str()) {
+                                return Err(format!(
+                                    "invalid --format '{val}': expected text or json"
+                                ));
+                            }
+                            a.format = val;
+                        }
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for diff: {s}"));
                         }
                         _ => {}
                     }
@@ -313,23 +388,46 @@ impl Parser for Cli {
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--input" => {
-                            if let Some(v) = iter.next() {
-                                a.input = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --input".to_string())?;
+                            if v.is_empty() {
+                                return Err("--input value is empty".to_string());
                             }
+                            a.input = Some(v.clone());
                         }
                         s if s.starts_with("--input=") => {
-                            a.input = Some(s.trim_start_matches("--input=").to_string());
+                            let val = s.trim_start_matches("--input=").to_string();
+                            if val.is_empty() {
+                                return Err("--input value is empty".to_string());
+                            }
+                            a.input = Some(val);
                         }
                         "--format" => {
-                            if let Some(v) = iter.next() {
-                                a.format = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            if !["text", "json"].contains(&v.as_str()) {
+                                return Err(format!(
+                                    "invalid --format '{v}': expected text or json"
+                                ));
                             }
+                            a.format = v.clone();
                         }
                         s if s.starts_with("--format=") => {
-                            a.format = s.trim_start_matches("--format=").to_string();
+                            let val = s.trim_start_matches("--format=").to_string();
+                            if !["text", "json"].contains(&val.as_str()) {
+                                return Err(format!(
+                                    "invalid --format '{val}': expected text or json"
+                                ));
+                            }
+                            a.format = val;
                         }
                         "--strict" => a.strict = true,
                         "--no-strict" => a.strict = false,
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for scan: {s}"));
+                        }
                         _ => {}
                     }
                 }
@@ -341,24 +439,46 @@ impl Parser for Cli {
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--from" => {
-                            if let Some(v) = iter.next() {
-                                a.from = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --from".to_string())?;
+                            if v.is_empty() {
+                                return Err("--from value is empty".to_string());
                             }
+                            a.from = Some(v.clone());
                         }
                         s if s.starts_with("--from=") => {
-                            a.from = Some(s.trim_start_matches("--from=").to_string());
+                            let val = s.trim_start_matches("--from=").to_string();
+                            if val.is_empty() {
+                                return Err("--from value is empty".to_string());
+                            }
+                            a.from = Some(val);
                         }
                         "--out" => {
-                            if let Some(v) = iter.next() {
-                                a.out = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --out".to_string())?;
+                            if v.is_empty() {
+                                return Err("--out value is empty".to_string());
                             }
+                            a.out = v.clone();
                         }
                         s if s.starts_with("--out=") => {
-                            a.out = s.trim_start_matches("--out=").to_string();
+                            let val = s.trim_start_matches("--out=").to_string();
+                            if val.is_empty() {
+                                return Err("--out value is empty".to_string());
+                            }
+                            a.out = val;
                         }
                         "--yes" => a.yes = true,
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for lock: {s}"));
+                        }
                         _ => {}
                     }
+                }
+                if a.out.is_empty() {
+                    return Err("--out cannot be empty".to_string());
                 }
                 Commands::Lock(a)
             }
@@ -368,31 +488,65 @@ impl Parser for Cli {
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--lockfile" => {
-                            if let Some(v) = iter.next() {
-                                a.lockfile = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --lockfile".to_string())?;
+                            if v.is_empty() {
+                                return Err("--lockfile value is empty".to_string());
                             }
+                            a.lockfile = v.clone();
                         }
                         s if s.starts_with("--lockfile=") => {
-                            a.lockfile = s.trim_start_matches("--lockfile=").to_string();
+                            let val = s.trim_start_matches("--lockfile=").to_string();
+                            if val.is_empty() {
+                                return Err("--lockfile value is empty".to_string());
+                            }
+                            a.lockfile = val;
                         }
                         "--target" => {
-                            if let Some(v) = iter.next() {
-                                a.target = Some(v.clone());
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --target".to_string())?;
+                            if v.is_empty() {
+                                return Err("--target value is empty".to_string());
                             }
+                            a.target = Some(v.clone());
                         }
                         s if s.starts_with("--target=") => {
-                            a.target = Some(s.trim_start_matches("--target=").to_string());
+                            let val = s.trim_start_matches("--target=").to_string();
+                            if val.is_empty() {
+                                return Err("--target value is empty".to_string());
+                            }
+                            a.target = Some(val);
                         }
                         "--transport" => {
-                            if let Some(v) = iter.next() {
-                                a.transport = v.clone();
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --transport".to_string())?;
+                            if !["auto", "stdio", "http"].contains(&v.as_str()) {
+                                return Err(format!(
+                                    "invalid --transport '{v}': expected auto, stdio, http"
+                                ));
                             }
+                            a.transport = v.clone();
                         }
                         s if s.starts_with("--transport=") => {
-                            a.transport = s.trim_start_matches("--transport=").to_string();
+                            let val = s.trim_start_matches("--transport=").to_string();
+                            if !["auto", "stdio", "http"].contains(&val.as_str()) {
+                                return Err(format!(
+                                    "invalid --transport '{val}': expected auto, stdio, http"
+                                ));
+                            }
+                            a.transport = val;
+                        }
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for verify: {s}"));
                         }
                         _ => {}
                     }
+                }
+                if a.lockfile.is_empty() {
+                    return Err("--lockfile cannot be empty".to_string());
                 }
                 Commands::Verify(a)
             }
@@ -412,6 +566,56 @@ impl Parser for Cli {
             quiet,
         })
     }
+}
+
+fn validate_header_env_mapping(s: &str) -> Result<(), String> {
+    if s.is_empty() {
+        return Err("--header-env value is empty".to_string());
+    }
+    if !s.contains('=') {
+        return Err(format!("invalid --header-env '{s}': expected NAME=ENVVAR"));
+    }
+    let parts: Vec<&str> = s.splitn(2, '=').collect();
+    if parts.len() != 2 || parts[0].trim().is_empty() || parts[1].trim().is_empty() {
+        return Err(format!("invalid --header-env '{s}': expected NAME=ENVVAR"));
+    }
+    if parts[0].len() > 256 || parts[1].len() > 256 {
+        return Err("--header-env mapping too long".to_string());
+    }
+    Ok(())
+}
+
+fn parse_timeout(s: &str) -> Result<u64, String> {
+    let v: u64 = s
+        .parse()
+        .map_err(|_| format!("invalid --timeout '{s}': expected integer 1-300"))?;
+    if v == 0 || v > 300 {
+        return Err(format!("--timeout {v} out of range (1-300)"));
+    }
+    Ok(v)
+}
+
+fn parse_max_bytes(s: &str) -> Result<usize, String> {
+    let v: usize = s
+        .parse()
+        .map_err(|_| format!("invalid --max-bytes '{s}': expected integer"))?;
+    if v == 0 || v > 50 * 1024 * 1024 {
+        return Err(format!(
+            "--max-bytes {v} out of range (1-{})",
+            50 * 1024 * 1024
+        ));
+    }
+    Ok(v)
+}
+
+fn parse_max_pages(s: &str) -> Result<usize, String> {
+    let v: usize = s
+        .parse()
+        .map_err(|_| format!("invalid --max-pages '{s}': expected integer"))?;
+    if v == 0 || v > 100 {
+        return Err(format!("--max-pages {v} out of range (1-100)"));
+    }
+    Ok(v)
 }
 
 #[cfg(test)]
@@ -503,5 +707,32 @@ mod tests {
     fn top_level_help_fails_without_subcommand() {
         let res = Cli::try_parse_from(["mcpguard"]);
         assert!(res.is_err(), "should require subcommand");
+    }
+
+    #[test]
+    fn invalid_timeout_rejected() {
+        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--timeout", "0"]);
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("out of range"));
+    }
+
+    #[test]
+    fn invalid_transport_rejected() {
+        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "sse"]);
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("invalid --transport"));
+    }
+
+    #[test]
+    fn invalid_header_env_rejected() {
+        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--header-env", "badvalue"]);
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("expected NAME=ENVVAR"));
+    }
+
+    #[test]
+    fn empty_out_rejected() {
+        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--out", ""]);
+        assert!(res.is_err());
     }
 }
