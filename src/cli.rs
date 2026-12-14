@@ -26,64 +26,65 @@ impl Subcommand for Commands {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotArgs {
-    /// MCP server target (e.g. stdio command or http URL). Stub in Part 1.
-    pub target: Option<String>,
-    /// Output file for the snapshot
-    pub out: Option<String>,
-    /// Transport: stdio or http (default: stdio)
+    /// Stdio command to spawn (after --)
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    /// HTTP URL for Streamable HTTP transport
+    pub url: Option<String>,
+    /// Header env mapping: NAME=ENVVAR (value from env, not logged)
+    pub header_env: Vec<String>,
+    /// Output file for snapshot
+    pub out: String,
+    /// Transport: auto, stdio, http
     pub transport: String,
-    /// Allow extra env vars (comma-separated allowlist). Security stub.
     pub env: Option<String>,
-    /// Auto-confirm stdio spawn (required for non-interactive). Stub flag.
     pub yes: bool,
+    pub timeout_secs: u64,
+    pub max_bytes: usize,
+    pub max_pages: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffArgs {
-    /// First snapshot file or lockfile
     pub from: Option<String>,
-    /// Second snapshot file or server target
     pub to: Option<String>,
-    /// Format: text (default) or json
     pub format: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanArgs {
-    /// Snapshot file to scan (or lockfile)
     pub input: Option<String>,
-    /// Output format: text (default) or json
     pub format: String,
-    /// Fail on any finding (exit 1) — default behavior per spec
     pub strict: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockArgs {
-    /// Snapshot file to lock (defaults to last snapshot)
     pub from: Option<String>,
-    /// Lockfile path (default: ./mcp.lock)
     pub out: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifyArgs {
-    /// Lockfile path (default: ./mcp.lock)
     pub lockfile: String,
-    /// Server target to verify against (optional if diff files supplied)
     pub target: Option<String>,
-    /// Transport override
     pub transport: String,
 }
 
 impl Default for SnapshotArgs {
     fn default() -> Self {
         Self {
-            target: None,
-            out: None,
-            transport: "stdio".to_string(),
+            command: None,
+            args: Vec::new(),
+            url: None,
+            header_env: Vec::new(),
+            out: "snapshot.json".to_string(),
+            transport: "auto".to_string(),
             env: None,
             yes: false,
+            timeout_secs: 30,
+            max_bytes: 1024 * 1024, // 1 MB
+            max_pages: 10,
         }
     }
 }
@@ -173,8 +174,34 @@ impl Parser for Cli {
             "snapshot" => {
                 let mut a = SnapshotArgs::default();
                 let mut iter = strings.iter().skip(2).peekable();
+                let mut trailing: Vec<String> = Vec::new();
+                let mut in_trailing = false;
                 while let Some(arg) = iter.next() {
+                    if in_trailing {
+                        trailing.push(arg.clone());
+                        continue;
+                    }
+                    if arg == "--" {
+                        in_trailing = true;
+                        continue;
+                    }
                     match arg.as_str() {
+                        "--url" => {
+                            if let Some(v) = iter.next() {
+                                a.url = Some(v.clone());
+                            }
+                        }
+                        s if s.starts_with("--url=") => {
+                            a.url = Some(s.trim_start_matches("--url=").to_string());
+                        }
+                        "--out" | "-o" => {
+                            if let Some(v) = iter.next() {
+                                a.out = v.clone();
+                            }
+                        }
+                        s if s.starts_with("--out=") => {
+                            a.out = s.trim_start_matches("--out=").to_string();
+                        }
                         "--transport" => {
                             if let Some(v) = iter.next() {
                                 a.transport = v.clone();
@@ -182,22 +209,6 @@ impl Parser for Cli {
                         }
                         s if s.starts_with("--transport=") => {
                             a.transport = s.trim_start_matches("--transport=").to_string();
-                        }
-                        "--out" | "-o" => {
-                            if let Some(v) = iter.next() {
-                                a.out = Some(v.clone());
-                            }
-                        }
-                        s if s.starts_with("--out=") => {
-                            a.out = Some(s.trim_start_matches("--out=").to_string());
-                        }
-                        "--target" => {
-                            if let Some(v) = iter.next() {
-                                a.target = Some(v.clone());
-                            }
-                        }
-                        s if s.starts_with("--target=") => {
-                            a.target = Some(s.trim_start_matches("--target=").to_string());
                         }
                         "--env" => {
                             if let Some(v) = iter.next() {
@@ -207,9 +218,56 @@ impl Parser for Cli {
                         s if s.starts_with("--env=") => {
                             a.env = Some(s.trim_start_matches("--env=").to_string());
                         }
+                        "--header-env" => {
+                            if let Some(v) = iter.next() {
+                                a.header_env.push(v.clone());
+                            }
+                        }
+                        s if s.starts_with("--header-env=") => {
+                            a.header_env
+                                .push(s.trim_start_matches("--header-env=").to_string());
+                        }
                         "--yes" => a.yes = true,
-                        _ => {}
+                        "--timeout" => {
+                            if let Some(v) = iter.next() {
+                                a.timeout_secs = v.parse().unwrap_or(30);
+                            }
+                        }
+                        s if s.starts_with("--timeout=") => {
+                            a.timeout_secs =
+                                s.trim_start_matches("--timeout=").parse().unwrap_or(30);
+                        }
+                        "--max-bytes" => {
+                            if let Some(v) = iter.next() {
+                                a.max_bytes = v.parse().unwrap_or(1024 * 1024);
+                            }
+                        }
+                        "--max-pages" => {
+                            if let Some(v) = iter.next() {
+                                a.max_pages = v.parse().unwrap_or(10);
+                            }
+                        }
+                        s if s.starts_with("--max-pages=") => {
+                            a.max_pages =
+                                s.trim_start_matches("--max-pages=").parse().unwrap_or(10);
+                        }
+                        _ => {
+                            // If not recognized and not starting with -, treat as command start without --
+                            // For backward compat, allow `snapshot <cmd> <args>` without --
+                            if !arg.starts_with('-') && a.command.is_none() {
+                                a.command = Some(arg.clone());
+                                // Collect rest as args
+                                while let Some(rest) = iter.next() {
+                                    a.args.push(rest.clone());
+                                }
+                                break;
+                            }
+                        }
                     }
+                }
+                if in_trailing && !trailing.is_empty() {
+                    a.command = Some(trailing[0].clone());
+                    a.args = trailing[1..].to_vec();
                 }
                 Commands::Snapshot(a)
             }
@@ -370,10 +428,47 @@ mod tests {
     }
 
     #[test]
-    fn parse_snapshot_stub() {
-        let cli = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "stdio"])
-            .expect("snapshot parsing should succeed");
-        assert!(matches!(cli.command, Commands::Snapshot(_)));
+    fn parse_snapshot_stdio() {
+        let cli = Cli::try_parse_from([
+            "mcpguard",
+            "snapshot",
+            "--out",
+            "snap.json",
+            "--",
+            "python3",
+            "server.py",
+            "--port",
+            "8080",
+        ])
+        .expect("snapshot parsing should succeed");
+        if let Commands::Snapshot(a) = cli.command {
+            assert_eq!(a.command, Some("python3".to_string()));
+            assert_eq!(a.args, vec!["server.py", "--port", "8080"]);
+            assert_eq!(a.out, "snap.json");
+        } else {
+            panic!("wrong command");
+        }
+    }
+
+    #[test]
+    fn parse_snapshot_http() {
+        let cli = Cli::try_parse_from([
+            "mcpguard",
+            "snapshot",
+            "--url",
+            "http://localhost:8080/mcp",
+            "--header-env",
+            "Authorization=TOKEN",
+            "--out",
+            "snap.json",
+        ])
+        .expect("http snapshot should succeed");
+        if let Commands::Snapshot(a) = cli.command {
+            assert_eq!(a.url, Some("http://localhost:8080/mcp".to_string()));
+            assert_eq!(a.header_env, vec!["Authorization=TOKEN"]);
+        } else {
+            panic!("wrong");
+        }
     }
 
     #[test]
