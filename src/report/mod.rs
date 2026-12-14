@@ -1,5 +1,9 @@
 //! Reporting utilities: escape control, ANSI, bidi and invisible characters before printing.
 
+pub mod sarif;
+
+pub use sarif::{sarif_from_findings, validate_sarif};
+
 /// Escape control and ANSI sequences for safe terminal output.
 /// Handles: C0/C1 controls, ANSI ESC sequences, bidi overrides, invisibles, and non-printable Unicode.
 #[must_use]

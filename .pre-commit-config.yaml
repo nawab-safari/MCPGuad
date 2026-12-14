@@ -1,0 +1,16 @@
+repos:
+  - repo: https://github.com/nawab-safari/MCPGuad
+    rev: v0.1.0
+    hooks:
+      - id: mcpguard-scan
+        name: mcpguard scan
+        entry: mcpguard scan --input snapshot.json --format human --policy mcpguard.toml
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: mcpguard-verify
+        name: mcpguard verify
+        entry: mcpguard verify --lockfile mcp.lock --target snapshot.json --format human
+        language: system
+        pass_filenames: false
+        always_run: true

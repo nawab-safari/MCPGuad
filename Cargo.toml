@@ -29,6 +29,7 @@ sha2 = "0.11"
 tracing = "0.1"
 thiserror = "2.0"
 tempfile = "3.0"
+toml = "0.8"
 
 # Optional: rmcp for richer transport — not required for core verify/lock/tests
 rmcp = { version = "3.13", optional = true, features = ["client", "transport-child-process", "transport-streamable-http-client"] }

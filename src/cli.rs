@@ -6,6 +6,8 @@ pub struct Cli {
     pub command: Commands,
     pub verbose: u8,
     pub quiet: bool,
+    pub policy_path: Option<String>,
+    pub format: String,
 }
 
 #[derive(Debug)]
@@ -20,6 +22,8 @@ pub enum Commands {
     Lock(LockArgs),
     /// Fail if the server differs from mcp.lock
     Verify(VerifyArgs),
+    /// Score risk from capabilities
+    Risk(RiskArgs),
 }
 
 impl Subcommand for Commands {}
@@ -37,6 +41,7 @@ pub struct SnapshotArgs {
     pub timeout_secs: u64,
     pub max_bytes: usize,
     pub max_pages: usize,
+    pub format: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +63,7 @@ pub struct LockArgs {
     pub from: Option<String>,
     pub out: String,
     pub yes: bool,
+    pub format: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +71,15 @@ pub struct VerifyArgs {
     pub lockfile: String,
     pub target: Option<String>,
     pub transport: String,
+    pub format: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RiskArgs {
+    pub input: Option<String>,
+    pub format: String,
+    pub command: Option<String>,
+    pub env_vars: Vec<String>,
 }
 
 impl Default for SnapshotArgs {
@@ -81,6 +96,7 @@ impl Default for SnapshotArgs {
             timeout_secs: 30,
             max_bytes: 1024 * 1024,
             max_pages: 10,
+            format: "human".to_string(),
         }
     }
 }
@@ -90,7 +106,7 @@ impl Default for DiffArgs {
         Self {
             from: None,
             to: None,
-            format: "text".to_string(),
+            format: "human".to_string(),
         }
     }
 }
@@ -99,7 +115,7 @@ impl Default for ScanArgs {
     fn default() -> Self {
         Self {
             input: None,
-            format: "text".to_string(),
+            format: "human".to_string(),
             strict: true,
         }
     }
@@ -111,6 +127,7 @@ impl Default for LockArgs {
             from: None,
             out: "mcp.lock".to_string(),
             yes: false,
+            format: "human".to_string(),
         }
     }
 }
@@ -121,6 +138,18 @@ impl Default for VerifyArgs {
             lockfile: "mcp.lock".to_string(),
             target: None,
             transport: "stdio".to_string(),
+            format: "human".to_string(),
+        }
+    }
+}
+
+impl Default for RiskArgs {
+    fn default() -> Self {
+        Self {
+            input: None,
+            format: "human".to_string(),
+            command: None,
+            env_vars: Vec::new(),
         }
     }
 }
@@ -147,14 +176,51 @@ impl Parser for Cli {
 
         if strings.len() < 2 {
             return Err(
-                "missing subcommand: expected one of snapshot, diff, scan, lock, verify"
+                "missing subcommand: expected one of snapshot, diff, scan, lock, verify, risk"
                     .to_string(),
             );
         }
 
-        let sub = strings[1].as_str();
         let mut verbose: u8 = 0;
         let mut quiet = false;
+        let mut policy_path: Option<String> = None;
+        let mut global_format = "human".to_string();
+
+        // First pass: collect global flags that appear before subcommand
+        let mut sub_idx = 1;
+        for (idx, a) in strings.iter().enumerate().skip(1) {
+            if a == "--policy" {
+                if let Some(v) = strings.get(idx + 1) {
+                    policy_path = Some(v.clone());
+                } else {
+                    return Err("missing value for --policy".to_string());
+                }
+            } else if a.starts_with("--policy=") {
+                policy_path = Some(a.trim_start_matches("--policy=").to_string());
+            } else if a == "--format" {
+                if let Some(v) = strings.get(idx + 1) {
+                    validate_format(v)?;
+                    global_format = v.clone();
+                }
+            } else if a.starts_with("--format=") {
+                let v = a.trim_start_matches("--format=").to_string();
+                validate_format(&v)?;
+                global_format = v;
+            } else if !a.starts_with('-') {
+                sub_idx = idx;
+                break;
+            }
+            // verbose/quiet
+            if a == "-v" || a == "--verbose" {
+                verbose = verbose.saturating_add(1);
+            }
+            if a == "-q" || a == "--quiet" {
+                quiet = true;
+            }
+        }
+
+        let sub = strings[sub_idx].as_str();
+        // Also check for global flags inside subcommand args (allow --policy after subcommand too)
         for a in &strings {
             if a == "-v" || a == "--verbose" {
                 verbose = verbose.saturating_add(1);
@@ -162,15 +228,13 @@ impl Parser for Cli {
             if a == "-q" || a == "--quiet" {
                 quiet = true;
             }
-            if a.starts_with("-vv") {
-                verbose = verbose.saturating_add(2);
-            }
         }
 
         let command = match sub {
             "snapshot" => {
                 let mut a = SnapshotArgs::default();
-                let mut iter = strings.iter().skip(2).peekable();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 let mut trailing: Vec<String> = Vec::new();
                 let mut in_trailing = false;
                 while let Some(arg) = iter.next() {
@@ -287,8 +351,29 @@ impl Parser for Cli {
                             let val = s.trim_start_matches("--max-pages=");
                             a.max_pages = parse_max_pages(val)?;
                         }
+                        "--format" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            validate_format(v)?;
+                            a.format = v.clone();
+                        }
+                        s if s.starts_with("--format=") => {
+                            let val = s.trim_start_matches("--format=").to_string();
+                            validate_format(&val)?;
+                            a.format = val;
+                        }
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
                         s if s.starts_with('-') => {
-                            return Err(format!("unknown flag for snapshot: {s}"));
+                            return Err(format!("unknown flag for snapshot: {s}"))
                         }
                         _ => {
                             if !arg.starts_with('-') && a.command.is_none() {
@@ -305,10 +390,6 @@ impl Parser for Cli {
                     a.command = Some(trailing[0].clone());
                     a.args = trailing[1..].to_vec();
                 }
-                // Validate: must have either command or url
-                if a.command.is_none() && a.url.is_none() {
-                    // Allow missing here; collect will error with proper exit code 2
-                }
                 if a.out.is_empty() {
                     return Err("--out cannot be empty".to_string());
                 }
@@ -319,7 +400,8 @@ impl Parser for Cli {
             }
             "diff" => {
                 let mut a = DiffArgs::default();
-                let mut iter = strings.iter().skip(2).peekable();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--from" => {
@@ -358,24 +440,25 @@ impl Parser for Cli {
                             let v = iter
                                 .next()
                                 .ok_or_else(|| "missing value for --format".to_string())?;
-                            if !["text", "json"].contains(&v.as_str()) {
-                                return Err(format!(
-                                    "invalid --format '{v}': expected text or json"
-                                ));
-                            }
+                            validate_format(v)?;
                             a.format = v.clone();
                         }
                         s if s.starts_with("--format=") => {
                             let val = s.trim_start_matches("--format=").to_string();
-                            if !["text", "json"].contains(&val.as_str()) {
-                                return Err(format!(
-                                    "invalid --format '{val}': expected text or json"
-                                ));
-                            }
+                            validate_format(&val)?;
                             a.format = val;
                         }
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
                         s if s.starts_with('-') => {
-                            return Err(format!("unknown flag for diff: {s}"));
+                            return Err(format!("unknown flag for diff: {s}"))
                         }
                         _ => {}
                     }
@@ -384,7 +467,8 @@ impl Parser for Cli {
             }
             "scan" => {
                 let mut a = ScanArgs::default();
-                let mut iter = strings.iter().skip(2).peekable();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--input" => {
@@ -407,26 +491,27 @@ impl Parser for Cli {
                             let v = iter
                                 .next()
                                 .ok_or_else(|| "missing value for --format".to_string())?;
-                            if !["text", "json"].contains(&v.as_str()) {
-                                return Err(format!(
-                                    "invalid --format '{v}': expected text or json"
-                                ));
-                            }
+                            validate_format(v)?;
                             a.format = v.clone();
                         }
                         s if s.starts_with("--format=") => {
                             let val = s.trim_start_matches("--format=").to_string();
-                            if !["text", "json"].contains(&val.as_str()) {
-                                return Err(format!(
-                                    "invalid --format '{val}': expected text or json"
-                                ));
-                            }
+                            validate_format(&val)?;
                             a.format = val;
                         }
                         "--strict" => a.strict = true,
                         "--no-strict" => a.strict = false,
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
                         s if s.starts_with('-') => {
-                            return Err(format!("unknown flag for scan: {s}"));
+                            return Err(format!("unknown flag for scan: {s}"))
                         }
                         _ => {}
                     }
@@ -435,7 +520,8 @@ impl Parser for Cli {
             }
             "lock" => {
                 let mut a = LockArgs::default();
-                let mut iter = strings.iter().skip(2).peekable();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--from" => {
@@ -471,8 +557,29 @@ impl Parser for Cli {
                             a.out = val;
                         }
                         "--yes" => a.yes = true,
+                        "--format" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            validate_format(v)?;
+                            a.format = v.clone();
+                        }
+                        s if s.starts_with("--format=") => {
+                            let val = s.trim_start_matches("--format=").to_string();
+                            validate_format(&val)?;
+                            a.format = val;
+                        }
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
                         s if s.starts_with('-') => {
-                            return Err(format!("unknown flag for lock: {s}"));
+                            return Err(format!("unknown flag for lock: {s}"))
                         }
                         _ => {}
                     }
@@ -484,7 +591,8 @@ impl Parser for Cli {
             }
             "verify" => {
                 let mut a = VerifyArgs::default();
-                let mut iter = strings.iter().skip(2).peekable();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
                         "--lockfile" => {
@@ -539,8 +647,29 @@ impl Parser for Cli {
                             }
                             a.transport = val;
                         }
+                        "--format" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            validate_format(v)?;
+                            a.format = v.clone();
+                        }
+                        s if s.starts_with("--format=") => {
+                            let val = s.trim_start_matches("--format=").to_string();
+                            validate_format(&val)?;
+                            a.format = val;
+                        }
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
                         s if s.starts_with('-') => {
-                            return Err(format!("unknown flag for verify: {s}"));
+                            return Err(format!("unknown flag for verify: {s}"))
                         }
                         _ => {}
                     }
@@ -550,13 +679,80 @@ impl Parser for Cli {
                 }
                 Commands::Verify(a)
             }
-            "--help" | "-h" | "--version" | "-V" => {
-                return Err(clap::default_help());
+            "risk" => {
+                let mut a = RiskArgs::default();
+                a.format = global_format.clone();
+                let mut iter = strings.iter().skip(sub_idx + 1).peekable();
+                while let Some(arg) = iter.next() {
+                    match arg.as_str() {
+                        "--input" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --input".to_string())?;
+                            if v.is_empty() {
+                                return Err("--input value is empty".to_string());
+                            }
+                            a.input = Some(v.clone());
+                        }
+                        s if s.starts_with("--input=") => {
+                            let val = s.trim_start_matches("--input=").to_string();
+                            if val.is_empty() {
+                                return Err("--input value is empty".to_string());
+                            }
+                            a.input = Some(val);
+                        }
+                        "--format" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --format".to_string())?;
+                            validate_format(v)?;
+                            a.format = v.clone();
+                        }
+                        s if s.starts_with("--format=") => {
+                            let val = s.trim_start_matches("--format=").to_string();
+                            validate_format(&val)?;
+                            a.format = val;
+                        }
+                        "--command" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --command".to_string())?;
+                            a.command = Some(v.clone());
+                        }
+                        s if s.starts_with("--command=") => {
+                            a.command = Some(s.trim_start_matches("--command=").to_string());
+                        }
+                        "--env" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --env".to_string())?;
+                            a.env_vars.push(v.clone());
+                        }
+                        s if s.starts_with("--env=") => {
+                            a.env_vars.push(s.trim_start_matches("--env=").to_string());
+                        }
+                        "--policy" => {
+                            let v = iter
+                                .next()
+                                .ok_or_else(|| "missing value for --policy".to_string())?;
+                            policy_path = Some(v.clone());
+                        }
+                        s if s.starts_with("--policy=") => {
+                            policy_path = Some(s.trim_start_matches("--policy=").to_string());
+                        }
+                        s if s.starts_with('-') => {
+                            return Err(format!("unknown flag for risk: {s}"))
+                        }
+                        _ => {}
+                    }
+                }
+                Commands::Risk(a)
             }
+            "--help" | "-h" | "--version" | "-V" => return Err(clap::default_help()),
             other => {
                 return Err(format!(
-                    "unknown subcommand '{other}': expected snapshot, diff, scan, lock, verify"
-                ));
+                "unknown subcommand '{other}': expected snapshot, diff, scan, lock, verify, risk"
+            ))
             }
         };
 
@@ -564,6 +760,8 @@ impl Parser for Cli {
             command,
             verbose,
             quiet,
+            policy_path,
+            format: global_format,
         })
     }
 }
@@ -581,6 +779,13 @@ fn validate_header_env_mapping(s: &str) -> Result<(), String> {
     }
     if parts[0].len() > 256 || parts[1].len() > 256 {
         return Err("--header-env mapping too long".to_string());
+    }
+    Ok(())
+}
+
+fn validate_format(s: &str) -> Result<(), String> {
+    if !["human", "json", "sarif", "text"].contains(&s) {
+        return Err(format!("invalid --format '{s}': expected human|json|sarif"));
     }
     Ok(())
 }
@@ -626,7 +831,7 @@ mod tests {
     #[test]
     fn help_lists_every_command() {
         let help = Cli::command().render_help().to_string();
-        for expected in ["snapshot", "diff", "scan", "lock", "verify"] {
+        for expected in ["snapshot", "diff", "scan", "lock", "verify", "risk"] {
             assert!(
                 help.contains(expected),
                 "help should contain '{expected}', got:\n{help}"
@@ -683,56 +888,90 @@ mod tests {
         let cli = Cli::try_parse_from(["mcpguard", "diff"]).expect("diff parsing should succeed");
         assert!(matches!(cli.command, Commands::Diff(_)));
     }
-
     #[test]
     fn parse_scan_stub() {
         let cli = Cli::try_parse_from(["mcpguard", "scan"]).expect("scan parsing should succeed");
         assert!(matches!(cli.command, Commands::Scan(_)));
     }
-
     #[test]
     fn parse_lock_stub() {
         let cli = Cli::try_parse_from(["mcpguard", "lock"]).expect("lock parsing should succeed");
         assert!(matches!(cli.command, Commands::Lock(_)));
     }
-
     #[test]
     fn parse_verify_stub() {
         let cli =
             Cli::try_parse_from(["mcpguard", "verify"]).expect("verify parsing should succeed");
         assert!(matches!(cli.command, Commands::Verify(_)));
     }
-
+    #[test]
+    fn parse_risk_stub() {
+        let cli = Cli::try_parse_from(["mcpguard", "risk", "--input", "snap.json"])
+            .expect("risk parsing should succeed");
+        assert!(matches!(cli.command, Commands::Risk(_)));
+    }
     #[test]
     fn top_level_help_fails_without_subcommand() {
         let res = Cli::try_parse_from(["mcpguard"]);
         assert!(res.is_err(), "should require subcommand");
     }
-
     #[test]
     fn invalid_timeout_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--timeout", "0"]);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("out of range"));
     }
-
     #[test]
     fn invalid_transport_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "sse"]);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("invalid --transport"));
     }
-
     #[test]
     fn invalid_header_env_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--header-env", "badvalue"]);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("expected NAME=ENVVAR"));
     }
-
     #[test]
     fn empty_out_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--out", ""]);
         assert!(res.is_err());
+    }
+    #[test]
+    fn format_sarif_accepted() {
+        let cli = Cli::try_parse_from([
+            "mcpguard",
+            "scan",
+            "--format",
+            "sarif",
+            "--input",
+            "snap.json",
+        ])
+        .unwrap();
+        if let Commands::Scan(a) = cli.command {
+            assert_eq!(a.format, "sarif");
+        } else {
+            panic!();
+        }
+    }
+    #[test]
+    fn format_invalid_rejected() {
+        let res = Cli::try_parse_from(["mcpguard", "scan", "--format", "xml"]);
+        assert!(res.is_err());
+        assert!(res.unwrap_err().contains("expected human|json|sarif"));
+    }
+    #[test]
+    fn policy_flag_parsed() {
+        let cli = Cli::try_parse_from([
+            "mcpguard",
+            "--policy",
+            "custom.toml",
+            "scan",
+            "--input",
+            "snap.json",
+        ])
+        .unwrap();
+        assert_eq!(cli.policy_path, Some("custom.toml".to_string()));
     }
 }

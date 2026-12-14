@@ -1,0 +1,22 @@
+# Example policy file mcpguard.toml
+# Copy to ./mcpguard.toml and customize. Server cannot change this file.
+
+[policy]
+# Minimum severity that causes exit 1 (fail). One of low|medium|high|critical
+fail_level = "medium"
+
+# Rule IDs to ignore (require reason in suppression for per-finding, this is global)
+ignored_rules = [
+  # "SCAN005", # ignore encoded blobs (e.g., you have long commit SHAs)
+  # "SCAN010", # ignore long descriptions
+]
+
+# Limits (0 = use default, max caps enforced)
+max_bytes = 1048576      # 1 MiB per response
+max_pages = 10           # max paginated pages
+max_tools = 100          # max tools per server
+timeout_secs = 30        # seconds per request
+
+# Example: stricter for CI
+# fail_level = "high"
+# ignored_rules = []
