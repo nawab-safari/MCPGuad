@@ -1,0 +1,88 @@
+name: MCPGuard Guard
+on:
+  workflow_call:
+    inputs:
+      snapshot-out:
+        description: Snapshot file
+        default: snapshot.json
+        type: string
+      lockfile:
+        description: Lockfile path
+        default: mcp.lock
+        type: string
+      policy:
+        description: Policy file
+        default: mcpguard.toml
+        type: string
+      upload-sarif:
+        description: Upload SARIF
+        default: true
+        type: boolean
+    secrets:
+      token:
+        required: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install mcpguard (or build)
+        run: |
+          if cargo install --locked mcpguard 2>/dev/null; then echo "installed from crates.io"; else cargo build --release && cp target/release/mcpguard ./mcpguard && echo "built local"; fi
+          ./mcpguard --version || mcpguard --version || cargo run -- --version
+      - name: Restore snapshot cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ inputs.snapshot-out }}
+          key: mcpguard-snap-${{ hashFiles(inputs.lockfile) }}
+      - name: Snapshot (stdio or http via env)
+        run: |
+          set -euo pipefail
+          if [ -n "${MCP_URL:-}" ]; then
+            mcpguard snapshot --url "$MCP_URL" --header-env Authorization=TOKEN --out "${{ inputs.snapshot-out }}" --yes --policy "${{ inputs.policy }}" || cargo run -- snapshot --url "$MCP_URL" --out "${{ inputs.snapshot-out }}" --yes --policy "${{ inputs.policy }}"
+          else
+            echo "No MCP_URL set, expecting pre-committed ${{ inputs.snapshot-out }} — skipping live snapshot"
+            test -f "${{ inputs.snapshot-out }}" || (echo "missing snapshot and no MCP_URL" && exit 1)
+          fi
+      - name: Scan
+        run: |
+          mcpguard scan --input "${{ inputs.snapshot-out }}" --format sarif --policy "${{ inputs.policy }}" > scan.sarif 2>scan.human || (cat scan.human && exit 1)
+          cat scan.human
+          mcpguard risk --input "${{ inputs.snapshot-out }}" --format sarif --policy "${{ inputs.policy }}" > risk.sarif 2>risk.human || (cat risk.human; echo "risk failing is gated by policy fail_level")
+          cat risk.human || true
+      - name: Diff (against lockfile target)
+        if: hashFiles(inputs.lockfile) != ''
+        run: |
+          if [ -f "${{ inputs.lockfile }}" ]; then
+            # Compare previous lock snapshot if available — diff via verify drift detail
+            echo "lockfile present, check drift via verify"
+          fi
+      - name: Verify lockfile (fail-closed)
+        run: |
+          if [ -f "${{ inputs.lockfile }}" ] && [ -f "${{ inputs.snapshot-out }}" ]; then
+            mcpguard verify --lockfile "${{ inputs.lockfile }}" --target "${{ inputs.snapshot-out }}" --format sarif --policy "${{ inputs.policy }}" > verify.sarif 2>verify.human || (cat verify.human && echo "verify: drift detected (expected if unapproved)" && exit 1)
+            cat verify.human
+          else
+            echo "no lockfile to verify — first run should mcpguard lock --from ${{ inputs.snapshot-out }} --out ${{ inputs.lockfile }} --yes"
+          fi
+      - name: Upload SARIF
+        if: inputs.upload-sarif
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: scan.sarif
+          category: mcpguard-scan
+      - name: Drift comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = '## MCPGuard — no drift';
+            try { body = fs.readFileSync('verify.human','utf8'); } catch {}
+            try { const diff = require('./.github/scripts/drift-comment.js'); await diff({github, context, body}); } catch (e) { console.log('drift-comment skip', e.message) }

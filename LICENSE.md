@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 nawab-safari and contributors — https://github.com/nawab-safari/MCPGuad
 
-MCPGuard is licensed under your choice of:
+MCPGuard v0.2.0 is licensed under your choice of:
 
 - **MIT License** ([LICENSE-MIT](#mit-license)), or
 - **Apache License, Version 2.0** ([LICENSE-APACHE](#apache-license-version-20))

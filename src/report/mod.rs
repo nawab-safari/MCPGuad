@@ -1,7 +1,9 @@
 //! Reporting utilities: escape control, ANSI, bidi and invisible characters before printing.
 
+pub mod audit;
 pub mod sarif;
 
+pub use audit::{record as audit_record, AuditEntry};
 pub use sarif::{sarif_from_findings, validate_sarif};
 
 /// Escape control and ANSI sequences for safe terminal output.

@@ -1,0 +1,7 @@
+[policy]
+fail_level = "high"
+ignored_rules = []
+
+[rbac]
+role = "admin"
+require_approval = true

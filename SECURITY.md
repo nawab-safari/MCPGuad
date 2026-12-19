@@ -1,7 +1,7 @@
 # Security Policy — MCPGuard
 
-**Version:** 0.1.0  
-**Last updated:** 2026-12-14  
+**Version:** 0.2.0  
+**Last updated:** 2026-12-19  
 **Repository:** https://github.com/nawab-safari/MCPGuad  
 **License:** MIT OR Apache-2.0
 
@@ -33,10 +33,10 @@ This document describes the security model, guarantees, reporting process, and o
 
 | Version | Supported | Notes |
 |---------|-----------|-------|
-| `0.1.x` (main) | ✅ | Active development, all fixes land here |
-| `< 0.1.0` | ❌ | Pre-release, unsupported |
+| `0.2.x` (main) | ✅ | Active development, all fixes land here |
+| `< 0.2.0` | ❌ | Pre-release, unsupported |
 
-Security fixes are backported only to the latest `0.1.x` tag. Users on older tags should upgrade.
+Security fixes are backported only to the latest `0.2.x` tag. Users on older tags should upgrade.
 
 ---
 
@@ -46,7 +46,7 @@ Security fixes are backported only to the latest `0.1.x` tag. Users on older tag
 
 1. **Email:** Open a private security advisory via GitHub: `Security` → `Report a vulnerability` on this repository. If unavailable, email the maintainer listed in `Cargo.toml` (`repository` field) with subject `[MCPGUARD SECURITY]`.
 2. **Include:**
-   - Affected version / commit (e.g., `355308d`)
+   - Affected version / commit (e.g., `c3dac45`)
    - Reproduction steps or proof-of-concept (PoC)
    - Impact assessment (confidentiality / integrity / availability)
    - Whether the issue is already publicly known

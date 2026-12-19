@@ -157,7 +157,20 @@ impl Default for RiskArgs {
 impl CommandFactory for Cli {
     fn command() -> clap::Command {
         clap::Command {
-            help_text: clap::default_help(),
+            help_text: """mcpguard 0.2.0
+Snapshot MCP definitions, detect drift, block unapproved changes
+
+Usage: mcpguard <command> [options]
+
+Commands:
+  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)
+  diff         Compare two snapshots (--from --to)
+  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)
+  lock         Approve definitions and write mcp.lock (--from --out --yes)
+  verify       Fail if server differs from mcp.lock (--lockfile --target)
+  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)
+
+Global: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version""".to_string(),
         }
     }
 }
@@ -220,15 +233,7 @@ impl Parser for Cli {
         }
 
         let sub = strings[sub_idx].as_str();
-        // Also check for global flags inside subcommand args (allow --policy after subcommand too)
-        for a in &strings {
-            if a == "-v" || a == "--verbose" {
-                verbose = verbose.saturating_add(1);
-            }
-            if a == "-q" || a == "--quiet" {
-                quiet = true;
-            }
-        }
+        // Note: global flags inside subcommand args already handled above for --policy/--format; verbose/quiet only counted once (first pass) to avoid double-count
 
         let command = match sub {
             "snapshot" => {
@@ -283,18 +288,30 @@ impl Parser for Cli {
                             let v = iter
                                 .next()
                                 .ok_or_else(|| "missing value for --transport".to_string())?;
-                            if !["auto", "stdio", "http"].contains(&v.as_str()) {
+                            if ![
+                                "auto", "stdio", "http", "sse", "websocket", "ws", "wss", "grpc",
+                                "cloud", "aws", "bedrock", "aws-bedrock", "gcp", "vertex",
+                                "gcp-vertex", "openai", "openai-mcp", "anthropic", "claude",
+                            ]
+                            .contains(&v.as_str())
+                            {
                                 return Err(format!(
-                                    "invalid --transport '{v}': expected auto, stdio, http"
+                                    "invalid --transport '{v}': expected auto, stdio, http, sse, websocket, grpc, cloud, bedrock, vertex, openai, anthropic"
                                 ));
                             }
                             a.transport = v.clone();
                         }
                         s if s.starts_with("--transport=") => {
                             let val = s.trim_start_matches("--transport=").to_string();
-                            if !["auto", "stdio", "http"].contains(&val.as_str()) {
+                            if ![
+                                "auto", "stdio", "http", "sse", "websocket", "ws", "wss", "grpc",
+                                "cloud", "aws", "bedrock", "aws-bedrock", "gcp", "vertex",
+                                "gcp-vertex", "openai", "openai-mcp", "anthropic", "claude",
+                            ]
+                            .contains(&val.as_str())
+                            {
                                 return Err(format!(
-                                    "invalid --transport '{val}': expected auto, stdio, http"
+                                    "invalid --transport '{val}': expected auto, stdio, http, sse, websocket, grpc, cloud, bedrock, vertex, openai, anthropic"
                                 ));
                             }
                             a.transport = val;
@@ -631,18 +648,30 @@ impl Parser for Cli {
                             let v = iter
                                 .next()
                                 .ok_or_else(|| "missing value for --transport".to_string())?;
-                            if !["auto", "stdio", "http"].contains(&v.as_str()) {
+                            if ![
+                                "auto", "stdio", "http", "sse", "websocket", "ws", "wss", "grpc",
+                                "cloud", "aws", "bedrock", "aws-bedrock", "gcp", "vertex",
+                                "gcp-vertex", "openai", "openai-mcp", "anthropic", "claude",
+                            ]
+                            .contains(&v.as_str())
+                            {
                                 return Err(format!(
-                                    "invalid --transport '{v}': expected auto, stdio, http"
+                                    "invalid --transport '{v}': expected auto, stdio, http, sse, websocket, grpc, cloud, bedrock, vertex, openai, anthropic"
                                 ));
                             }
                             a.transport = v.clone();
                         }
                         s if s.starts_with("--transport=") => {
                             let val = s.trim_start_matches("--transport=").to_string();
-                            if !["auto", "stdio", "http"].contains(&val.as_str()) {
+                            if ![
+                                "auto", "stdio", "http", "sse", "websocket", "ws", "wss", "grpc",
+                                "cloud", "aws", "bedrock", "aws-bedrock", "gcp", "vertex",
+                                "gcp-vertex", "openai", "openai-mcp", "anthropic", "claude",
+                            ]
+                            .contains(&val.as_str())
+                            {
                                 return Err(format!(
-                                    "invalid --transport '{val}': expected auto, stdio, http"
+                                    "invalid --transport '{val}': expected auto, stdio, http, sse, websocket, grpc, cloud, bedrock, vertex, openai, anthropic"
                                 ));
                             }
                             a.transport = val;
@@ -923,9 +952,39 @@ mod tests {
     }
     #[test]
     fn invalid_transport_rejected() {
-        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "sse"]);
+        let res = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "ftp"]);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("invalid --transport"));
+    }
+
+    #[test]
+    fn new_transport_sse_accepted() {
+        let cli =
+            Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "sse", "--url", "https://example.com/sse"])
+                .expect("sse transport should be accepted");
+        if let Commands::Snapshot(a) = cli.command {
+            assert_eq!(a.transport, "sse");
+        } else {
+            panic!("wrong command");
+        }
+    }
+
+    #[test]
+    fn new_transport_cloud_accepted() {
+        let cli = Cli::try_parse_from([
+            "mcpguard",
+            "snapshot",
+            "--transport",
+            "bedrock",
+            "--url",
+            "https://bedrock.example.com",
+        ])
+        .expect("bedrock transport should be accepted");
+        if let Commands::Snapshot(a) = cli.command {
+            assert_eq!(a.transport, "bedrock");
+        } else {
+            panic!("wrong command");
+        }
     }
     #[test]
     fn invalid_header_env_rejected() {

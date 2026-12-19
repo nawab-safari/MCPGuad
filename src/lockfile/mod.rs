@@ -1,3 +1,5 @@
+pub mod attest;
+
 //! Lockfile handling: readable, stable Git diffs, many servers, hashes + full definitions.
 
 use crate::canon::{canonical_json, check_strict_json};

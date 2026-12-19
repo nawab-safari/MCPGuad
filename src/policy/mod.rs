@@ -3,6 +3,9 @@
 //! explicit path or default `./mcpguard.toml` / `~/.config/mcpguard.toml`,
 //! never from snapshot data, URLs, or env controlled by server.
 
+pub mod cel;
+pub mod store;
+
 use crate::error::AppError;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -50,6 +53,54 @@ impl FailLevel {
     }
 }
 
+/// Engine for policy-as-code rules (Suite 1)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyEngine {
+    Native, // existing Rust rules
+    Cel,    // CEL evaluator (cel.rs)
+    Rego,   // OPA stub (validated only, offline)
+}
+
+impl PolicyEngine {
+    pub fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "native" | "rust" => Ok(Self::Native),
+            "cel" => Ok(Self::Cel),
+            "rego" | "opa" => Ok(Self::Rego),
+            _ => Err(format!("invalid engine '{s}': expected native|cel|rego")),
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::Cel => "cel",
+            Self::Rego => "rego",
+        }
+    }
+}
+
+/// Single policy-as-code rule (Suite 1)
+#[derive(Debug, Clone)]
+pub struct PolicyRule {
+    pub id: String,
+    pub engine: PolicyEngine,
+    pub expr: String,              // CEL expression or Rego block
+    pub severity: crate::model::Severity,
+    pub message: String,
+    pub fix: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RbacRole { Reviewer, Admin }
+
+impl RbacRole {
+    pub fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() { "reviewer" => Ok(Self::Reviewer), "admin" => Ok(Self::Admin), _ => Err(format!("invalid role '{s}': expected reviewer|admin")) }
+    }
+    pub fn as_str(&self) -> &'static str { match self { Self::Reviewer => "reviewer", Self::Admin => "admin" } }
+    pub fn can_lock(&self) -> bool { matches!(self, Self::Admin) }
+}
+
 #[derive(Debug, Clone)]
 pub struct Policy {
     pub fail_level: FailLevel,
@@ -59,6 +110,11 @@ pub struct Policy {
     pub max_tools: usize,
     pub timeout_secs: u64,
     pub source: PathBuf, // where it was loaded from, for audit
+    /// Policy-as-code engine + rules (optional, opt-in)
+    pub rules_engine: Option<PolicyEngine>,
+    pub ascode_rules: Vec<PolicyRule>,
+    pub rbac_role: Option<RbacRole>,
+    pub rbac_require_approval: bool,
 }
 
 impl Default for Policy {
@@ -71,6 +127,10 @@ impl Default for Policy {
             max_tools: 100,
             timeout_secs: 30,
             source: PathBuf::from("<default>"),
+            rules_engine: None,
+            ascode_rules: Vec::new(),
+            rbac_role: None,
+            rbac_require_approval: false,
         }
     }
 }
@@ -119,6 +179,11 @@ impl Policy {
     }
 
     fn parse_toml(text: &str, source: &Path) -> Result<Self, AppError> {
+        #[derive(serde::Deserialize, Debug)]
+        struct RawRbac {
+            role: Option<String>,
+            require_approval: Option<bool>,
+        }
         #[derive(serde::Deserialize)]
         struct Raw {
             fail_level: Option<String>,
@@ -127,6 +192,9 @@ impl Policy {
             max_pages: Option<usize>,
             max_tools: Option<usize>,
             timeout_secs: Option<u64>,
+            engine: Option<String>,
+            rules: Option<Vec<RawRule>>,
+            rbac: Option<RawRbac>,
             // also support nested [policy] table
             policy: Option<RawPolicy>,
         }
@@ -138,6 +206,18 @@ impl Policy {
             max_pages: Option<usize>,
             max_tools: Option<usize>,
             timeout_secs: Option<u64>,
+            engine: Option<String>,
+            rules: Option<Vec<RawRule>>,
+            rbac: Option<RawRbac>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawRule {
+            id: String,
+            engine: Option<String>,
+            expr: Option<String>,
+            severity: Option<String>,
+            message: Option<String>,
+            fix: Option<String>,
         }
 
         let raw: Raw = toml::from_str(text)
@@ -220,6 +300,80 @@ impl Policy {
                 )));
             }
             policy.timeout_secs = v;
+        }
+
+        // Store engine/rules for policy-as-code (validated, not executed on load)
+        let engine_s: Option<String> = raw.policy.as_ref().and_then(|p| p.engine.clone()).or(raw.engine);
+        let rules_raw: Option<Vec<RawRule>> = raw.policy.as_ref().and_then(|p| p.rules.clone()).or(raw.rules);
+        if let Some(es) = engine_s {
+            if !es.trim().is_empty() {
+                let eng = PolicyEngine::from_str(&es).map_err(|e| AppError::bad_usage(e))?;
+                policy.rules_engine = Some(eng);
+            }
+        }
+        // RBAC enterprise (optional)
+        if let Some(rbac) = raw.rbac.or(raw.policy.and_then(|p| p.rbac)) {
+            if let Some(role_s) = rbac.role {
+                if !role_s.trim().is_empty() {
+                    policy.rbac_role = Some(RbacRole::from_str(&role_s).map_err(|e| AppError::bad_usage(e))?);
+                }
+            }
+            if let Some(req) = rbac.require_approval { policy.rbac_require_approval = req; }
+        }
+
+        if let Some(rules) = rules_raw {
+            if rules.len() > 50 {
+                return Err(AppError::bad_usage("too many policy rules (>50)"));
+            }
+            for raw_r in rules {
+                if raw_r.id.is_empty() || raw_r.id.len() > 64 {
+                    return Err(AppError::bad_usage(format!("invalid rule id '{}'", crate::report::escape_for_display(&raw_r.id))));
+                }
+                if raw_r.id.len() > 128 || !raw_r.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.') {
+                    return Err(AppError::bad_usage(format!("invalid rule id chars '{}'", crate::report::escape_for_display(&raw_r.id))));
+                }
+                let expr = raw_r.expr.ok_or_else(|| AppError::bad_usage(format!("rule '{}' missing expr", crate::report::escape_for_display(&raw_r.id))))?;
+                if expr.trim().is_empty() || expr.len() > 4096 {
+                    return Err(AppError::bad_usage(format!("rule '{}' expr empty or too long", crate::report::escape_for_display(&raw_r.id))));
+                }
+                if expr.contains('\0') {
+                    return Err(AppError::bad_usage(format!("rule '{}' expr contains null", crate::report::escape_for_display(&raw_r.id))));
+                }
+                let eng = if let Some(e) = raw_r.engine {
+                    PolicyEngine::from_str(&e).map_err(|e| AppError::bad_usage(e))?
+                } else if let Some(ref eng) = policy.rules_engine {
+                    eng.clone()
+                } else {
+                    PolicyEngine::Native
+                };
+                // Validate expr per engine
+                match &eng {
+                    PolicyEngine::Cel => crate::policy::cel::validate_cel(&expr)?,
+                    PolicyEngine::Rego => crate::policy::cel::validate_rego(&expr)?,
+                    PolicyEngine::Native => {
+                        // native rules have no expr validation beyond above
+                    }
+                }
+                let sev = if let Some(s) = raw_r.severity {
+                    crate::model::Severity::from_str(&s).ok_or_else(|| AppError::bad_usage(format!("rule '{}' invalid severity '{}'", crate::report::escape_for_display(&raw_r.id), crate::report::escape_for_display(&s))))?
+                } else {
+                    crate::model::Severity::Medium
+                };
+                let msg = raw_r.message.unwrap_or_else(|| format!("policy rule {}", raw_r.id));
+                if msg.len() > 512 {
+                    return Err(AppError::bad_usage(format!("rule '{}' message too long", crate::report::escape_for_display(&raw_r.id))));
+                }
+                let fix = raw_r.fix;
+                if let Some(ref f) = fix { if f.len() > 1024 { return Err(AppError::bad_usage(format!("rule '{}' fix too long", crate::report::escape_for_display(&raw_r.id)))); } }
+                policy.ascode_rules.push(PolicyRule {
+                    id: raw_r.id,
+                    engine: eng,
+                    expr,
+                    severity: sev,
+                    message: msg,
+                    fix,
+                });
+            }
         }
 
         Ok(policy)

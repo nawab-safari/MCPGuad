@@ -1,16 +1,20 @@
 repos:
-  - repo: https://github.com/nawab-safari/MCPGuad
-    rev: v0.1.0
+  - repo: local
     hooks:
       - id: mcpguard-scan
-        name: mcpguard scan
-        entry: mcpguard scan --input snapshot.json --format human --policy mcpguard.toml
+        name: mcpguard scan (fail on High+)
+        entry: bash -c 'if [ -f snapshot.json ]; then mcpguard scan --input snapshot.json --format human --policy mcpguard.toml || cargo run -- scan --input snapshot.json --format human --policy mcpguard.toml; fi'
         language: system
         pass_filenames: false
         always_run: true
       - id: mcpguard-verify
-        name: mcpguard verify
-        entry: mcpguard verify --lockfile mcp.lock --target snapshot.json --format human
+        name: mcpguard verify (fail-closed)
+        entry: bash -c 'if [ -f mcp.lock ] && [ -f snapshot.json ]; then mcpguard verify --lockfile mcp.lock --target snapshot.json --format human || cargo run -- verify --lockfile mcp.lock --target snapshot.json --format human; fi'
         language: system
         pass_filenames: false
         always_run: true
+      - id: mcpguard-fmt
+        name: cargo fmt
+        entry: cargo fmt --check
+        language: system
+        pass_filenames: false

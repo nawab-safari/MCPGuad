@@ -1,7 +1,7 @@
 # Security Policy — MCPGuard
 
-**Version:** 0.1.0  
-**Last updated:** 2026-12-14  
+**Version:** 0.2.0  
+**Last updated:** 2026-12-19  
 **Repository:** https://github.com/nawab-safari/MCPGuad  
 **License:** MIT OR Apache-2.0
 
@@ -33,10 +33,10 @@ This document describes the security model, guarantees, reporting process, and o
 
 | Version | Supported | Notes |
 |---------|-----------|-------|
-| `0.1.x` (main) | ✅ | Active development, all fixes land here |
-| `< 0.1.0` | ❌ | Pre-release, unsupported |
+| `0.2.x` (main) | ✅ | Active development, all fixes land here |
+| `< 0.2.0` | ❌ | Pre-release, unsupported |
 
-Security fixes are backported only to the latest `0.1.x` tag. Users on older tags should upgrade.
+Security fixes are backported only to the latest `0.2.x` tag. Users on older tags should upgrade.
 
 ---
 
@@ -46,7 +46,7 @@ Security fixes are backported only to the latest `0.1.x` tag. Users on older tag
 
 1. **Email:** Open a private security advisory via GitHub: `Security` → `Report a vulnerability` on this repository. If unavailable, email the maintainer listed in `Cargo.toml` (`repository` field) with subject `[MCPGUARD SECURITY]`.
 2. **Include:**
-   - Affected version / commit (e.g., `355308d`)
+   - Affected version / commit (e.g., `c3dac45`)
    - Reproduction steps or proof-of-concept (PoC)
    - Impact assessment (confidentiality / integrity / availability)
    - Whether the issue is already publicly known
@@ -110,7 +110,7 @@ See also `docs/ATTACKER_FINDINGS.md` for concrete attacker tests and fixes.
 | Large-number precision loss (`9007199254740993`) | Critical | `check_number_precision` rejects integers > `2^53-1`, floats with >17 significant digits, non-finite, exponents > `±1000`. Checked on original text before parsing. | ✅ Fixed, tested |
 | Secret leaks in errors/reports | Critical | `--header-env NAME=ENVVAR` stores header value only in memory; errors log only `ENVVAR` name and count, never value. `lockfile::sanitize_for_storage` strips `?token=`/`password=`/`secret=` queries. `escape_for_display` on all user strings. Evidence truncated. | ✅ Fixed, tested |
 | Terminal escape (ANSI/bidi/invisible) | High | `report::escape_for_display` escapes C0 (`\x00-\x1F`, `\x7F`), C1 (`\x80-\x9F`), bidi (`U+202A-E`, `U+2066-9`, `U+061C`), zero-width (`U+200B-D`, `U+FEFF`, `U+00AD`, `U+2060`), and `is_control`. All CLI output (`diff`/`scan`/`risk`/`lock`/`verify`) goes through it. JSON/SARIF to `stdout`, logs to `stderr`. | ✅ Fixed, tested |
-| Child process survives | High | `terminate_child` does `kill` + `wait` to reap zombies. Command validated to reject shell metachars (`;`, `|`, `&`, `$()`, `` ` ``). `timeout_secs` enforced. Grandchildren limitation documented; use `timeout` wrapper in CI. `unsafe` forbidden. | ✅ Mitigated |
+| Child process survives | High | `terminate_child` does `kill` + `wait` to reap zombies. Command validated to reject shell metachars (`;`, `|`, `&`, `$()`). `timeout_secs` enforced. Grandchildren limitation documented; use `timeout` wrapper in CI. `unsafe` forbidden. | ✅ Mitigated |
 | Lockfile path tricks (`../../etc/cron.d`, symlink) | High | `validate_output_path` rejects `..` escaping to `/etc`/`/proc`/`/sys`/`/`, sensitive absolute paths, directories, null bytes, overly long paths, and checks parent canonicalization + `is_dir`. `server_id` never used as file path; `Lockfile::upsert` validates length and no `\n`. | ✅ Fixed, tested |
 | Memory exhaustion (huge desc, many pages) | High | Enforced caps: `max_bytes` 1 MiB (hard 50 MiB), `max_pages` 10 (hard 100), `max_tools` 100 (hard 1000), `MAX_JSON_DEPTH` 128, `MAX_JSON_INPUT_BYTES` 10 MiB, `MAX_STR_LEN` 100k, `MAX_FINDINGS` 200. `PaginationTracker` detects repeated cursor loops and page-limit exceeded. | ✅ Fixed, tested |
 | Missing/corrupt lockfile exits 0 | Medium | `Lockfile::load` maps missing/corrupt to `AppError::drift` → exit 1. `verify` only succeeds if `whole_hash` matches. | ✅ Fixed, tested |
