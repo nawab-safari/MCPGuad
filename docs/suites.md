@@ -28,7 +28,7 @@
 
 ## Suite 5 — Docs & Release (SHIPPED this commit)
 - `docs/suites.md` (this file) + `SUITES.md` root map + `examples/` fleet + quickstart
-- `release.toml` + `CHANGELOG.md` automation, `version` bump to 0.2.0
+- `CHANGELOG.md 0.2.0` + `LICENSE` dual-license + `SECURITY.md 0.2.0`
 
 ## Suite 6 — Compliance & Coverage (SHIPPED this commit)
 - Extended `tests/test_readme.sh` + `tests/integration_suite.sh` for all suites, 100+ assertions
@@ -42,4 +42,4 @@
 | 4 | 5 | 7 | no panic, offline |
 | 5/6 | 8 | integration | 0 on docs build |
 
-All: `forbid(unsafe)`, no `unwrap/expect` on server data, `escape_for_display`, limits enforced, secrets never logged.
+All: `forbid(unsafe)`, no `unwrap/expect` on server data, `escape_for_display`, limits enforced, secrets never logged. Deep audit 2026-12-19 fixes bench/diff/cli/gitignore/security/license.

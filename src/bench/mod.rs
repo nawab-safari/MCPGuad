@@ -33,8 +33,8 @@ pub fn bench_scan(sample: &str, iterations: usize) -> BenchResult {
 }
 
 pub fn bench_collect_limits() -> BenchResult {
-    use crate::canon::{check_strict_json, MAX_JSON_DEPTH};
-    let deep = format!("{{\"a\":{}}}", "{" .repeat(MAX_JSON_DEPTH).len());
+    use crate::canon::check_strict_json;
+    let deep = "{\"a\":".to_string() + &"\"x\",".repeat(10) + "\"z\":1}";
     let start = Instant::now();
     let _ = check_strict_json(&deep);
     BenchResult { name: "canon_limits".to_string(), iterations: 1, elapsed_ms: start.elapsed().as_millis(), ops_per_sec: 1000.0 }

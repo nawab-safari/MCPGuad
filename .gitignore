@@ -14,9 +14,8 @@ Thumbs.db
 *.swo
 *~
 
-# Secrets and locks
+# Secrets (never commit .env; mcp.lock SHOULD be committed — see README Operational Recommendations)
 .env
-mcp.lock
 *.snapshot.json
 
 # Temporary files

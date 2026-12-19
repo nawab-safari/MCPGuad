@@ -279,17 +279,17 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
     result.removed_prompts = removed_p;
 
     // Suite2 extended entities (Suite1 FORMAT_VERSION 2)
-    let (aa, ra, _) = diff_items(&a.agents, &b.agents, "name").unwrap_or((vec![], vec![], vec![]));
+    let (aa, ra, _) = diff_items(&a.agents, &b.agents, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_agents = aa; result.removed_agents = ra;
-    let (ask, rsk, _) = diff_items(&a.skills, &b.skills, "name").unwrap_or((vec![], vec![], vec![]));
+    let (ask, rsk, _) = diff_items(&a.skills, &b.skills, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_skills = ask; result.removed_skills = rsk;
-    let (aw, rw, _) = diff_items(&a.workflows, &b.workflows, "name").unwrap_or((vec![], vec![], vec![]));
+    let (aw, rw, _) = diff_items(&a.workflows, &b.workflows, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_workflows = aw; result.removed_workflows = rw;
-    let (am, rm, _) = diff_items(&a.memories, &b.memories, "id").unwrap_or((vec![], vec![], vec![]));
+    let (am, rm, _) = diff_items(&a.memories, &b.memories, "id").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_memories = am; result.removed_memories = rm;
-    let (ak, rk, _) = diff_items(&a.knowledge_bases, &b.knowledge_bases, "id").unwrap_or((vec![], vec![], vec![]));
+    let (ak, rk, _) = diff_items(&a.knowledge_bases, &b.knowledge_bases, "id").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_knowledge_bases = ak; result.removed_knowledge_bases = rk;
-    let (af, rf, _) = diff_items(&a.functions, &b.functions, "name").unwrap_or((vec![], vec![], vec![]));
+    let (af, rf, _) = diff_items(&a.functions, &b.functions, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
     result.added_functions = af; result.removed_functions = rf;
 
     // Build lookup for detailed per-tool diff

@@ -157,7 +157,20 @@ impl Default for RiskArgs {
 impl CommandFactory for Cli {
     fn command() -> clap::Command {
         clap::Command {
-            help_text: clap::default_help(),
+            help_text: """mcpguard 0.2.0
+Snapshot MCP definitions, detect drift, block unapproved changes
+
+Usage: mcpguard <command> [options]
+
+Commands:
+  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)
+  diff         Compare two snapshots (--from --to)
+  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)
+  lock         Approve definitions and write mcp.lock (--from --out --yes)
+  verify       Fail if server differs from mcp.lock (--lockfile --target)
+  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)
+
+Global: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version""".to_string(),
         }
     }
 }
@@ -220,15 +233,7 @@ impl Parser for Cli {
         }
 
         let sub = strings[sub_idx].as_str();
-        // Also check for global flags inside subcommand args (allow --policy after subcommand too)
-        for a in &strings {
-            if a == "-v" || a == "--verbose" {
-                verbose = verbose.saturating_add(1);
-            }
-            if a == "-q" || a == "--quiet" {
-                quiet = true;
-            }
-        }
+        // Note: global flags inside subcommand args already handled above for --policy/--format; verbose/quiet only counted once (first pass) to avoid double-count
 
         let command = match sub {
             "snapshot" => {
