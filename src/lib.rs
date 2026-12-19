@@ -10,9 +10,12 @@ pub mod error;
 pub mod lockfile;
 pub mod model;
 pub mod policy;
+pub mod bench;
 pub mod fleet;
+pub mod fuzz;
 pub mod report;
 pub mod risk;
 pub mod scan;
+pub mod telemetry;
 
 pub use error::{AppError, ExitCode};

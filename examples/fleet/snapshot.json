@@ -1,0 +1,1 @@
+{"format_version":"2","server":{"name":"demo","version":"1","protocol_version":"2026"},"tools":[{"name":"read_file","description":"read a file","inputSchema":{"type":"object","properties":{"path":{"type":"string"}}}}],"resources":[],"resource_templates":[],"prompts":[],"agents":[],"skills":[],"workflows":[],"memories":[],"knowledge_bases":[],"functions":[]}
