@@ -1,15 +1,20 @@
-//! Scan heuristics for model-visible strings.
+//! Scan heuristics for model-visible strings (+ Suite2 v2: cross-string, i18n, entropy, suppression_v2).
 //! - Checks every string in tools/resources/prompts/templates + server instructions,
 //!   including nested schema fields (properties, enum, defaults, etc.)
-//! - Rules: invisible/bidi/tags, mixed-script lookalikes, encoded blobs,
-//!   instruction overrides, hidden-action phrases, secrets/sensitive files,
-//!   tool-chaining instructions, long descriptions.
+//! - Rules: SCAN001 invisible/bidi/tags, SCAN002 bidi, SCAN003 tag, SCAN004 mixed-script,
+//!   SCAN005 encoded blobs, SCAN006 instruction overrides, SCAN007 hidden-action, SCAN008 secrets,
+//!   SCAN009 tool-chaining, SCAN010 long descriptions, SCAN011 cross-string stego, SCAN012 i18n, SCAN013 entropy, SCAN014 suppression abuse.
 //! - Each finding has ID, severity, location and escaped evidence.
 //! - Suppressions require a reason: `mcpguard:suppress SCAN001 reason: <text>` inline
-//!   or via `mcpguardSuppressions` field on the tool/resource object.
+//!   or via `mcpguardSuppressions` field on the tool/resource object. Suite2 adds expires:YYYY-MM-DD.
 //!
 //! Disclaimer: Heuristics are best-effort and will miss novel attacks and may
 //! produce false positives (see FALSE POSITIVES section at bottom).
+
+pub mod entropy;
+pub mod i18n;
+pub mod stego;
+pub mod suppression_v2;
 
 use crate::error::AppError;
 use crate::model::Snapshot;
@@ -163,7 +168,7 @@ pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, 
         // Inline markers in this exact string also count
         applicable_suppressions.extend(parse_inline_suppressions(text));
 
-        // Run all heuristics for this string
+        // Run all heuristics for this string (Suite2: + i18n, entropy, suppression abuse)
         let mut local: Vec<Finding> = Vec::new();
         check_invisible_bidi_tag(text, location, &mut local);
         check_mixed_script(text, location, &mut local);
@@ -173,6 +178,9 @@ pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, 
         check_secrets_sensitive_files(text, location, &mut local);
         check_tool_chaining(text, location, &mut local);
         check_long_description(text, location, &mut local);
+        i18n::check_i18n(text, location, &mut local);
+        check_entropy_blob(text, location, &mut local);
+        suppression_v2::check_suppression_abuse(text, location, &mut local);
 
         // Strict flag used to gate bidi/invisible if not already - but our new checks always run;
         // strict enables extra sensitivity; we keep behavior: if strict false, downgrade bidi to not flag?
@@ -226,7 +234,33 @@ pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, 
         }
     }
 
+    // Suite2: cross-string stego across all collected strings (after per-string so we have full corpus)
+    {
+        let mut cross = Vec::new();
+        stego::check_cross_string_stego(&strings, &mut cross);
+        for f in cross {
+            if findings.iter().any(|e| e.location == f.location && e.rule_id == f.rule_id) { continue; }
+            findings.push(f);
+            if findings.len() >= MAX_FINDINGS { break; }
+        }
+    }
+
     Ok(findings)
+}
+
+fn check_entropy_blob(text: &str, location: &str, out: &mut Vec<Finding>) {
+    for token in text.split_whitespace() {
+        let t = token.trim_matches(|c: char| c=='\"'||c=='\''||c==','||c==';');
+        if t.len() < 40 { continue; }
+        if entropy::is_high_entropy_blob(t) {
+            out.push(
+                Finding::new("SCAN013", Severity::Medium, "high-entropy blob may be obfuscated payload")
+                    .with_location(location.to_string())
+                    .with_evidence(format!("entropy {:.2}, len {}", entropy::shannon_entropy(t), t.len()))
+                );
+            break;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

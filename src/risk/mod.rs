@@ -44,6 +44,10 @@
 //!   `openWorldHint: true` => network, `idempotentHint: false` where paired with shell.
 //! This is enforced by never subtracting points for annotations; we only add.
 
+pub mod attack;
+pub mod graph;
+pub mod history;
+
 use crate::model::Snapshot;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1050,12 +1054,18 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
             .tools
             .iter()
             .map(|t| {
+                // ATT&CK enrichment per tool
+                let caps: Vec<Capability> = t.tags.iter().map(|c| c.capability).collect();
+                let mut attack_ids = Vec::new();
+                for cap in &caps { for atk in attack::attack_for_capability(*cap) { if !attack_ids.contains(&atk.id) { attack_ids.push(atk.id.clone()); } } }
+                for dc in &t.dangerous_combinations { for atk in attack::attack_for_combo(dc) { if !attack_ids.contains(&atk.id) { attack_ids.push(atk.id.clone()); } } }
                 serde_json::json!({
                     "tool": t.tool_name,
                     "level": t.level.to_string(),
                     "score": t.score,
                     "capabilities": t.tags.iter().map(|c| c.capability.to_string()).collect::<Vec<_>>(),
                     "reasons": t.reasons,
+                    "attack": attack_ids,
                     "dangerous_combinations": t.dangerous_combinations.iter().map(|dc| {
                         serde_json::json!({
                             "capabilities": dc.capabilities.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
@@ -1066,10 +1076,21 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
                 })
             })
             .collect();
+        // Overall attack ids
+        let overall_caps: BTreeSet<Capability> = risk.tools.iter().flat_map(|t| t.tags.iter().map(|c| c.capability)).collect();
+        let mut overall_attack = Vec::new();
+        for cap in overall_caps { for atk in attack::attack_for_capability(cap) { if !overall_attack.contains(&atk.id) { overall_attack.push(atk.id.clone()); } } }
+        // Graph
+        let call_graph = graph::build_call_graph(&risk.tools);
+        let propagated = graph::propagate_risk(&risk.tools, &call_graph);
+        // History sparkline
+        let history = history::read_history_tail(20);
+        let spark = if history.is_empty() { String::new() } else { history::sparkline(&history.iter().map(|e| e.score).collect::<Vec<_>>()) };
         let out = serde_json::json!({
             "server": risk.server_name,
             "overall_level": risk.overall_level.to_string(),
             "overall_score": risk.overall_score,
+            "overall_attack": overall_attack,
             "server_tags": risk.server_tags.iter().map(|t| {
                 serde_json::json!({
                     "capability": t.capability.to_string(),
@@ -1077,7 +1098,10 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
                 })
             }).collect::<Vec<_>>(),
             "tools": tools_json,
-            "overall_dangerous": risk.overall_dangerous.iter().map(|dc| dc.reason.clone()).collect::<Vec<_>>()
+            "overall_dangerous": risk.overall_dangerous.iter().map(|dc| dc.reason.clone()).collect::<Vec<_>>(),
+            "call_graph": call_graph,
+            "propagated_scores": propagated,
+            "history_sparkline": spark
         });
         serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".to_string())
     } else {
@@ -1133,6 +1157,28 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
                     crate::report::escape_for_display(&dc.reason)
                 ));
             }
+            // ATT&CK per tool
+            let mut att_ids: Vec<String> = Vec::new();
+            for tag in &tool.tags { for atk in attack::attack_for_capability(tag.capability) { let s = format!("{} {}", atk.id, atk.name); if !att_ids.contains(&s) { att_ids.push(s); } } }
+            for dc in &tool.dangerous_combinations { for atk in attack::attack_for_combo(dc) { let s = format!("{} {}", atk.id, atk.name); if !att_ids.contains(&s) { att_ids.push(s); } } }
+            if !att_ids.is_empty() {
+                out.push_str(&format!("    ATT&CK: {}\n", att_ids.join(", ")));
+            }
+        }
+        // Overall graph + history (human)
+        let cg = graph::build_call_graph(&risk.tools);
+        if !cg.is_empty() {
+            out.push_str("  Call graph:\n");
+            for (caller, callees) in &cg {
+                out.push_str(&format!("    {} -> {}\n", crate::report::escape_for_display(caller), callees.join(", ")));
+            }
+            let prop = graph::propagate_risk(&risk.tools, &graph::build_call_graph(&risk.tools));
+            out.push_str(&format!("  Propagated scores: {}\n", prop.iter().map(|(k,v)| format!("{}:{}", k, v)).collect::<Vec<_>>().join(", ")));
+        }
+        let hist = history::read_history_tail(20);
+        if !hist.is_empty() {
+            let spark = history::sparkline(&hist.iter().map(|e| e.score).collect::<Vec<_>>());
+            out.push_str(&format!("  History {} scores: {}\n", hist.len(), spark));
         }
         out
     }

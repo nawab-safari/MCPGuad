@@ -1,4 +1,7 @@
-//! Diff engine: compare snapshots or lockfile vs current.
+pub mod changelog;
+pub mod impact;
+
+//! Diff engine: compare snapshots or lockfile vs current + Suite2 intelligence.
 //! - Added / removed / changed items
 //! - Word-level description diffs
 //! - Schema classification with severity + rule ID:
@@ -71,6 +74,7 @@ pub struct ToolDiffDetail {
 pub struct DiffResult {
     pub has_changes: bool,
     pub summary: String,
+    pub impact: impact::Impact,
     pub added_tools: Vec<String>,
     pub removed_tools: Vec<String>,
     pub modified_tools: Vec<String>,
@@ -78,6 +82,18 @@ pub struct DiffResult {
     pub removed_resources: Vec<String>,
     pub added_prompts: Vec<String>,
     pub removed_prompts: Vec<String>,
+    pub added_agents: Vec<String>,
+    pub removed_agents: Vec<String>,
+    pub added_skills: Vec<String>,
+    pub removed_skills: Vec<String>,
+    pub added_workflows: Vec<String>,
+    pub removed_workflows: Vec<String>,
+    pub added_memories: Vec<String>,
+    pub removed_memories: Vec<String>,
+    pub added_knowledge_bases: Vec<String>,
+    pub removed_knowledge_bases: Vec<String>,
+    pub added_functions: Vec<String>,
+    pub removed_functions: Vec<String>,
     /// Extra detail for Part 5
     pub tool_details: Vec<ToolDiffDetail>,
     pub schema_changes: Vec<SchemaChange>,
@@ -90,6 +106,7 @@ impl DiffResult {
         Self {
             has_changes: false,
             summary: "no changes".to_string(),
+            impact: impact::Impact::Unknown,
             added_tools: Vec::new(),
             removed_tools: Vec::new(),
             modified_tools: Vec::new(),
@@ -97,6 +114,18 @@ impl DiffResult {
             removed_resources: Vec::new(),
             added_prompts: Vec::new(),
             removed_prompts: Vec::new(),
+            added_agents: Vec::new(),
+            removed_agents: Vec::new(),
+            added_skills: Vec::new(),
+            removed_skills: Vec::new(),
+            added_workflows: Vec::new(),
+            removed_workflows: Vec::new(),
+            added_memories: Vec::new(),
+            removed_memories: Vec::new(),
+            added_knowledge_bases: Vec::new(),
+            removed_knowledge_bases: Vec::new(),
+            added_functions: Vec::new(),
+            removed_functions: Vec::new(),
             tool_details: Vec::new(),
             schema_changes: Vec::new(),
             description_diffs: Vec::new(),
@@ -108,6 +137,7 @@ impl DiffResult {
         Self {
             has_changes: true,
             summary: summary.into(),
+            impact: impact::Impact::Safe,
             added_tools: Vec::new(),
             removed_tools: Vec::new(),
             modified_tools: Vec::new(),
@@ -115,6 +145,18 @@ impl DiffResult {
             removed_resources: Vec::new(),
             added_prompts: Vec::new(),
             removed_prompts: Vec::new(),
+            added_agents: Vec::new(),
+            removed_agents: Vec::new(),
+            added_skills: Vec::new(),
+            removed_skills: Vec::new(),
+            added_workflows: Vec::new(),
+            removed_workflows: Vec::new(),
+            added_memories: Vec::new(),
+            removed_memories: Vec::new(),
+            added_knowledge_bases: Vec::new(),
+            removed_knowledge_bases: Vec::new(),
+            added_functions: Vec::new(),
+            removed_functions: Vec::new(),
             tool_details: Vec::new(),
             schema_changes: Vec::new(),
             description_diffs: Vec::new(),
@@ -198,6 +240,7 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
     let mut result = DiffResult {
         has_changes: true,
         summary: String::new(),
+        impact: impact::Impact::Safe,
         added_tools: Vec::new(),
         removed_tools: Vec::new(),
         modified_tools: Vec::new(),
@@ -205,6 +248,18 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
         removed_resources: Vec::new(),
         added_prompts: Vec::new(),
         removed_prompts: Vec::new(),
+        added_agents: Vec::new(),
+        removed_agents: Vec::new(),
+        added_skills: Vec::new(),
+        removed_skills: Vec::new(),
+        added_workflows: Vec::new(),
+        removed_workflows: Vec::new(),
+        added_memories: Vec::new(),
+        removed_memories: Vec::new(),
+        added_knowledge_bases: Vec::new(),
+        removed_knowledge_bases: Vec::new(),
+        added_functions: Vec::new(),
+        removed_functions: Vec::new(),
         tool_details: Vec::new(),
         schema_changes: Vec::new(),
         description_diffs: Vec::new(),
@@ -222,6 +277,20 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
     let (added_p, removed_p, _) = diff_items(&a.prompts, &b.prompts, "name")?;
     result.added_prompts = added_p;
     result.removed_prompts = removed_p;
+
+    // Suite2 extended entities (Suite1 FORMAT_VERSION 2)
+    let (aa, ra, _) = diff_items(&a.agents, &b.agents, "name").unwrap_or((vec![], vec![], vec![]));
+    result.added_agents = aa; result.removed_agents = ra;
+    let (ask, rsk, _) = diff_items(&a.skills, &b.skills, "name").unwrap_or((vec![], vec![], vec![]));
+    result.added_skills = ask; result.removed_skills = rsk;
+    let (aw, rw, _) = diff_items(&a.workflows, &b.workflows, "name").unwrap_or((vec![], vec![], vec![]));
+    result.added_workflows = aw; result.removed_workflows = rw;
+    let (am, rm, _) = diff_items(&a.memories, &b.memories, "id").unwrap_or((vec![], vec![], vec![]));
+    result.added_memories = am; result.removed_memories = rm;
+    let (ak, rk, _) = diff_items(&a.knowledge_bases, &b.knowledge_bases, "id").unwrap_or((vec![], vec![], vec![]));
+    result.added_knowledge_bases = ak; result.removed_knowledge_bases = rk;
+    let (af, rf, _) = diff_items(&a.functions, &b.functions, "name").unwrap_or((vec![], vec![], vec![]));
+    result.added_functions = af; result.removed_functions = rf;
 
     // Build lookup for detailed per-tool diff
     let a_tools_by_name = map_by_key(&a.tools, "name")?;
@@ -309,10 +378,24 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
                 .join("; ")
         ));
     }
+    // Extended summary for new entities
+    for (label, added, removed) in [
+        ("agents", &result.added_agents, &result.removed_agents),
+        ("skills", &result.added_skills, &result.removed_skills),
+        ("workflows", &result.added_workflows, &result.removed_workflows),
+        ("memories", &result.added_memories, &result.removed_memories),
+        ("knowledge_bases", &result.added_knowledge_bases, &result.removed_knowledge_bases),
+        ("functions", &result.added_functions, &result.removed_functions),
+    ] {
+        if !added.is_empty() { summary.push_str(&format!("added {label}: {}; ", added.iter().map(|s| crate::report::escape_for_display(s)).collect::<Vec<_>>().join(", "))); }
+        if !removed.is_empty() { summary.push_str(&format!("removed {label}: {}; ", removed.iter().map(|s| crate::report::escape_for_display(s)).collect::<Vec<_>>().join(", "))); }
+    }
     if summary.is_empty() {
         summary = "definitions changed (hash mismatch)".to_string();
     }
     result.summary = summary.trim().trim_end_matches(';').trim().to_string();
+    // Classify impact
+    result.impact = impact::classify_diff(&result);
     Ok(result)
 }
 
