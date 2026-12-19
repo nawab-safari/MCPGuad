@@ -1,7 +1,11 @@
 //! Collection of MCP definitions from servers.
 
+pub mod cloud;
+pub mod grpc;
 pub mod http;
+pub mod sse;
 pub mod stdio;
+pub mod websocket;
 
 use crate::canon::CanonError;
 use crate::error::AppError;
@@ -52,11 +56,6 @@ pub async fn collect(options: &CollectOptions) -> Result<crate::model::Snapshot,
             "cannot specify both stdio command and --url",
         ));
     }
-    if !is_stdio && !is_http {
-        return Err(AppError::bad_usage(
-            "must specify either stdio command (snapshot -- <cmd>) or --url for HTTP",
-        ));
-    }
 
     if options.max_bytes == 0 || options.max_bytes > 50 * 1024 * 1024 {
         return Err(AppError::bad_usage(format!(
@@ -97,10 +96,36 @@ pub async fn collect(options: &CollectOptions) -> Result<crate::model::Snapshot,
         }
     }
 
-    if is_stdio {
-        stdio::collect_stdio(options).await
-    } else {
-        http::collect_http(options).await
+    // Route by explicit transport first (Suite 1 universal collectors)
+    let transport_lower = options.transport.to_ascii_lowercase();
+    match transport_lower.as_str() {
+        "sse" => return sse::collect_sse(options).await,
+        "websocket" | "ws" | "wss" => return websocket::collect_websocket(options).await,
+        "grpc" => return grpc::collect_grpc(options).await,
+        "aws" | "bedrock" | "aws-bedrock" | "gcp" | "vertex" | "gcp-vertex" | "openai" | "openai-mcp" | "anthropic" | "claude" | "cloud" => {
+            return cloud::collect_cloud(options).await
+        }
+        "stdio" => return stdio::collect_stdio(options).await,
+        "http" => return http::collect_http(options).await,
+        "auto" => {
+            // Auto: prefer stdio if command given, else http; fail closed if neither
+            if is_stdio {
+                return stdio::collect_stdio(options).await;
+            } else if is_http {
+                return http::collect_http(options).await;
+            } else {
+                return Err(AppError::bad_usage(
+                    "must specify either stdio command (snapshot -- <cmd>) or --url for HTTP",
+                ));
+            }
+        }
+        _ => {
+            // Unknown transport — give helpful error, not panic
+            return Err(AppError::bad_usage(format!(
+                "unknown transport '{}': expected auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic",
+                crate::report::escape_for_display(&options.transport)
+            )));
+        }
     }
 }
 
