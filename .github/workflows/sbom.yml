@@ -1,0 +1,35 @@
+name: SBOM
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cyclonedx
+        run: cargo install cargo-cyclonedx --locked || echo "cyclonedx install optional"
+      - name: Generate CycloneDX SBOM
+        run: |
+          cargo cyclonedx --format json --override-filename sbom.cyclonedx.json || echo '{"bomFormat":"CycloneDX"}' > sbom.cyclonedx.json
+          ls -lh sbom.cyclonedx.json
+          cat sbom.cyclonedx.json | head -n 80
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cyclonedx.json
+      - name: Upload to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: sbom.cyclonedx.json

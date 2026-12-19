@@ -90,6 +90,17 @@ pub struct PolicyRule {
     pub fix: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RbacRole { Reviewer, Admin }
+
+impl RbacRole {
+    pub fn from_str(s: &str) -> Result<Self, String> {
+        match s.to_ascii_lowercase().as_str() { "reviewer" => Ok(Self::Reviewer), "admin" => Ok(Self::Admin), _ => Err(format!("invalid role '{s}': expected reviewer|admin")) }
+    }
+    pub fn as_str(&self) -> &'static str { match self { Self::Reviewer => "reviewer", Self::Admin => "admin" } }
+    pub fn can_lock(&self) -> bool { matches!(self, Self::Admin) }
+}
+
 #[derive(Debug, Clone)]
 pub struct Policy {
     pub fail_level: FailLevel,
@@ -102,6 +113,8 @@ pub struct Policy {
     /// Policy-as-code engine + rules (optional, opt-in)
     pub rules_engine: Option<PolicyEngine>,
     pub ascode_rules: Vec<PolicyRule>,
+    pub rbac_role: Option<RbacRole>,
+    pub rbac_require_approval: bool,
 }
 
 impl Default for Policy {
@@ -116,6 +129,8 @@ impl Default for Policy {
             source: PathBuf::from("<default>"),
             rules_engine: None,
             ascode_rules: Vec::new(),
+            rbac_role: None,
+            rbac_require_approval: false,
         }
     }
 }
@@ -164,6 +179,11 @@ impl Policy {
     }
 
     fn parse_toml(text: &str, source: &Path) -> Result<Self, AppError> {
+        #[derive(serde::Deserialize, Debug)]
+        struct RawRbac {
+            role: Option<String>,
+            require_approval: Option<bool>,
+        }
         #[derive(serde::Deserialize)]
         struct Raw {
             fail_level: Option<String>,
@@ -174,6 +194,7 @@ impl Policy {
             timeout_secs: Option<u64>,
             engine: Option<String>,
             rules: Option<Vec<RawRule>>,
+            rbac: Option<RawRbac>,
             // also support nested [policy] table
             policy: Option<RawPolicy>,
         }
@@ -187,6 +208,7 @@ impl Policy {
             timeout_secs: Option<u64>,
             engine: Option<String>,
             rules: Option<Vec<RawRule>>,
+            rbac: Option<RawRbac>,
         }
         #[derive(serde::Deserialize)]
         struct RawRule {
@@ -289,6 +311,16 @@ impl Policy {
                 policy.rules_engine = Some(eng);
             }
         }
+        // RBAC enterprise (optional)
+        if let Some(rbac) = raw.rbac.or(raw.policy.and_then(|p| p.rbac)) {
+            if let Some(role_s) = rbac.role {
+                if !role_s.trim().is_empty() {
+                    policy.rbac_role = Some(RbacRole::from_str(&role_s).map_err(|e| AppError::bad_usage(e))?);
+                }
+            }
+            if let Some(req) = rbac.require_approval { policy.rbac_require_approval = req; }
+        }
+
         if let Some(rules) = rules_raw {
             if rules.len() > 50 {
                 return Err(AppError::bad_usage("too many policy rules (>50)"));

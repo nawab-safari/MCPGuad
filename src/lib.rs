@@ -10,6 +10,7 @@ pub mod error;
 pub mod lockfile;
 pub mod model;
 pub mod policy;
+pub mod fleet;
 pub mod report;
 pub mod risk;
 pub mod scan;
