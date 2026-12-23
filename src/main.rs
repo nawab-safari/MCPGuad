@@ -18,7 +18,8 @@ fn main() {
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
         Err(e) => {
-            if e.contains("Usage:") || e.contains("Commands:") {
+            let msg = e.to_string();
+            if msg.contains("Usage:") || msg.contains("Commands:") {
                 println!("{e}");
                 std::process::exit(ExitCode::Clean.as_i32());
             }

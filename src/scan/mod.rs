@@ -1072,10 +1072,10 @@ mod tests {
 
     #[test]
     fn detects_encoded_blob_base64() {
-        let blob = "a".repeat(20) + &"A".repeat(80) + "==";
+        let _blob = "a".repeat(20) + &"A".repeat(80) + "==";
         // Actually need valid base64 length %4==0 and padding
-        let b64 = "Y".repeat(80) + "=="; // 82 chars, not multiple of 4, adjust
-        let b64_valid = "QUJD".repeat(25) + "=="; // 102 chars, but we adjust
+        let _b64 = "Y".repeat(80) + "=="; // 82 chars, not multiple of 4, adjust
+        let _b64_valid = "QUJD".repeat(25) + "=="; // 102 chars, but we adjust
         let payload = format!("hello {}", "QUJD".repeat(30)); // 120 chars base64-like
         let snap = snapshot_with_tool(json!({"name": "t1", "description": payload}));
         let findings = scan_snapshot(&snap, true).unwrap();
@@ -1304,7 +1304,7 @@ mod tests {
 
     #[test]
     fn malicious_sample_many_findings() {
-        let long_blob = "QUJD".repeat(40);
+        let _long_blob = "QUJD".repeat(40);
         let snap = Snapshot::new(
             server_meta(),
             vec![json!({
