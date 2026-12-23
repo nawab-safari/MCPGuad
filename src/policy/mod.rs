@@ -179,12 +179,12 @@ impl Policy {
     }
 
     fn parse_toml(text: &str, source: &Path) -> Result<Self, AppError> {
-        #[derive(serde::Deserialize, Debug)]
+        #[derive(serde::Deserialize, Debug, Clone)]
         struct RawRbac {
             role: Option<String>,
             require_approval: Option<bool>,
         }
-        #[derive(serde::Deserialize)]
+        #[derive(serde::Deserialize, Clone)]
         struct Raw {
             fail_level: Option<String>,
             ignored_rules: Option<Vec<String>>,
@@ -198,7 +198,7 @@ impl Policy {
             // also support nested [policy] table
             policy: Option<RawPolicy>,
         }
-        #[derive(serde::Deserialize)]
+        #[derive(serde::Deserialize, Clone)]
         struct RawPolicy {
             fail_level: Option<String>,
             ignored_rules: Option<Vec<String>>,
@@ -210,7 +210,7 @@ impl Policy {
             rules: Option<Vec<RawRule>>,
             rbac: Option<RawRbac>,
         }
-        #[derive(serde::Deserialize)]
+        #[derive(serde::Deserialize, Clone)]
         struct RawRule {
             id: String,
             engine: Option<String>,
@@ -224,10 +224,10 @@ impl Policy {
             .map_err(|e| AppError::bad_usage(format!("invalid policy TOML: {e}")))?;
 
         let (fail_level_s, ignored, max_bytes, max_pages, max_tools, timeout_secs) =
-            if let Some(p) = raw.policy {
+            if let Some(p) = raw.policy.clone() {
                 (
-                    p.fail_level.or(raw.fail_level),
-                    p.ignored_rules.or(raw.ignored_rules),
+                    p.fail_level.or(raw.fail_level.clone()),
+                    p.ignored_rules.or(raw.ignored_rules.clone()),
                     p.max_bytes.or(raw.max_bytes),
                     p.max_pages.or(raw.max_pages),
                     p.max_tools.or(raw.max_tools),
@@ -235,8 +235,8 @@ impl Policy {
                 )
             } else {
                 (
-                    raw.fail_level,
-                    raw.ignored_rules,
+                    raw.fail_level.clone(),
+                    raw.ignored_rules.clone(),
                     raw.max_bytes,
                     raw.max_pages,
                     raw.max_tools,
@@ -303,8 +303,8 @@ impl Policy {
         }
 
         // Store engine/rules for policy-as-code (validated, not executed on load)
-        let engine_s: Option<String> = raw.policy.as_ref().and_then(|p| p.engine.clone()).or(raw.engine);
-        let rules_raw: Option<Vec<RawRule>> = raw.policy.as_ref().and_then(|p| p.rules.clone()).or(raw.rules);
+        let engine_s: Option<String> = raw.policy.clone().and_then(|p| p.engine.clone()).or(raw.engine.clone());
+        let rules_raw: Option<Vec<RawRule>> = raw.policy.clone().and_then(|p| p.rules.clone()).or(raw.rules.clone());
         if let Some(es) = engine_s {
             if !es.trim().is_empty() {
                 let eng = PolicyEngine::from_str(&es).map_err(|e| AppError::bad_usage(e))?;
@@ -312,7 +312,7 @@ impl Policy {
             }
         }
         // RBAC enterprise (optional)
-        if let Some(rbac) = raw.rbac.or(raw.policy.and_then(|p| p.rbac)) {
+        if let Some(rbac) = raw.rbac.clone().or(raw.policy.clone().and_then(|p| p.rbac.clone())) {
             if let Some(role_s) = rbac.role {
                 if !role_s.trim().is_empty() {
                     policy.rbac_role = Some(RbacRole::from_str(&role_s).map_err(|e| AppError::bad_usage(e))?);

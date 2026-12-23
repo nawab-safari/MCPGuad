@@ -6,8 +6,7 @@ use crate::model::{ServerMeta, Snapshot};
 use std::collections::HashMap;
 use std::time::Duration;
 
-#[cfg(test)]
-use crate::collect::http::{parse_url, ParsedUrl};
+
 
 /// Collect snapshot via Streamable HTTP transport.
 pub async fn collect_http(options: &CollectOptions) -> Result<Snapshot, AppError> {
@@ -159,14 +158,14 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
 }
 
 #[derive(Debug, Clone)]
-struct ParsedUrl {
-    scheme: String,
-    host: String,
-    port: u16,
-    path: String,
+pub(crate) struct ParsedUrl {
+    pub(crate) scheme: String,
+    pub(crate) host: String,
+    pub(crate) port: u16,
+    pub(crate) path: String,
 }
 
-fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
+pub(crate) fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
     let (scheme, rest) = if let Some(r) = url.strip_prefix("http://") {
         ("http", r)
     } else if let Some(r) = url.strip_prefix("https://") {

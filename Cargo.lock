@@ -1,6 +1,10 @@
 # This file is a placeholder generated offline.
 # Real Cargo.lock requires `cargo generate-lockfile` with network access to crates.io.
-# Current toolchain: cargo not available in sandbox (no rustc).
-# Dependencies pinned in Cargo.toml: clap 4.5, serde 1.0, serde_json 1.0, serde_json_canonicalizer 0.4.1, sha2 0.11, hmac 0.12, ureq 2.10, tracing 0.1, thiserror 2.0, tempfile 3.0, toml 0.8
-# To regenerate: cargo generate-lockfile && cargo update
-# UNTESTED: cargo test/build not run due to missing toolchain.
+# Current toolchain: cargo not available in sandbox (no rustc) — see `main` merge ffbc952.
+# Dependencies pinned in Cargo.toml: clap 4.5 derive, serde 1.0 derive, serde_json 1.0, serde_json_canonicalizer 0.4.1, sha2 0.10 (matches hmac 0.12 digest 0.10.7), hmac 0.12, ureq 2.10 {json,tls} (ureq 2.12.1 via crates.io rustls), tokio 1 full (required, not optional), tracing 0.1, thiserror 2.0, tempfile 3.0, toml 0.8, rmcp 3.13 optional
+# vendor/clap stub removed (2026-12-23: now crates.io clap 4.5, cargo build previously failed 37 errors due to stub Command {help_text} vs real clap CommandFactory/Parser and digest 0.10.7 vs 0.11 mismatch)
+# sbom.yml hardened: cargo cyclonedx with test -s + jq -e .bomFormat=="CycloneDX" (no fallback || echo)
+# Audit fixes C2/C1/C3/H2/H1/M5/H4/H3 remain (C2 handle_lock Lockfile::load fail-closed, C1 handle_verify (server_id,target_file) split, C3 unwrap_or(0)->map_err exponent overflow, H2 CheckedVisitor duplicate-key unicode normalized, H1 PaginationTracker > not >=, M5 vendor->crates.io + sbom + deny, H4 hmac::Hmac<Sha256> sha2 0.10, H3 ureq::Agent rustls https+chunked)
+# Fixes on this branch (arena/9666168c): cli.rs real clap 4.5 CommandFactory+Parser+FromArgMatches (command_for_update, try_parse_from String->clap::Error, Command help via builder), sarif.rs Result->SarifResult, attest.rs sha2 0.10 pin, stdio.rs Read+take, policy Raw* Clone+or moved, fuzz Snapshot hashes:None, audit read_tail lines Vec, risk kw *kw deref, suppression_v2 date<today.as_str(), model hashes, canon visit_f64 no unwrap, http parse_url pub(crate)
+# To regenerate on live BlackArch (safari@dark-ход): cargo generate-lockfile && cargo update  # expect ~206 packages (generic-array 0.14.7 hmac 0.12.1 toml 0.8.23 ureq 2.12.1 etc.) then cargo build --bins && cargo test --all && tests/test_readme.sh
+# UNTESTED: cargo test/build not run due to missing toolchain in sandbox (crates.io TLS 35, static.rust-lang.org TLS 35) — must verify on BlackArch with network before tagging.

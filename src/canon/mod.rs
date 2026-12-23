@@ -64,7 +64,7 @@ fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
         fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> { Ok(Value::Bool(v)) }
         fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
         fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
-        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Value::Number(serde_json::Number::from_f64(v).unwrap())) }
+        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> where E: serde::de::Error { serde_json::Number::from_f64(v).map(|n| Value::Number(n)).ok_or_else(|| serde::de::Error::custom(format!("invalid f64 {}", v))) }
         fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> where E: serde::de::Error { Ok(Value::String(v.to_owned())) }
         fn visit_string<E>(self, v: String) -> Result<Self::Value, E> { Ok(Value::String(v)) }
         fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }

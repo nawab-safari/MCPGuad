@@ -20,6 +20,7 @@ pub fn fuzz_scan(data: &[u8]) {
         tools: vec![serde_json::json!({"name":"t1","description": text.clone()})],
         resources: vec![], resource_templates: vec![], prompts: vec![],
         agents: vec![], skills: vec![], workflows: vec![], memories: vec![], knowledge_bases: vec![], functions: vec![],
+        hashes: None,
     };
     // Must never panic, respect MAX_STR_LEN etc
     let _ = crate::scan::scan_snapshot(&snap, true);

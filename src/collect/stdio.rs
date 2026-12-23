@@ -6,7 +6,7 @@ use crate::collect::{
 };
 use crate::error::AppError;
 use crate::model::{ServerMeta, Snapshot};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -241,7 +241,7 @@ fn collect_stderr(stderr: Option<&mut BufReader<std::process::ChildStderr>>) -> 
     };
     let mut buf = String::new();
     let mut limited = r.take(4096);
-    let _ = limited.read_line(&mut buf);
+    let _ = limited.read_to_string(&mut buf);
     truncate(&buf, 500)
 }
 

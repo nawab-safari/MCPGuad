@@ -494,7 +494,7 @@ async fn handle_verify(
     } else {
         return Err(AppError::bad_usage("verify requires --target <snapshot.json> for single-server lockfile (fail-closed)"));
     };
-        if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
+    if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
         let locked_hash = locked.whole_hash.clone();
         let current_hash = current_snapshot
             .hash_whole()

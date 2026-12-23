@@ -15,7 +15,7 @@ struct Sarif {
 #[derive(serde::Serialize)]
 struct Run {
     tool: Tool,
-    results: Vec<Result>,
+    results: Vec<SarifResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     invocations: Option<Vec<Invocation>>,
 }
@@ -56,7 +56,7 @@ struct RuleProps {
 }
 
 #[derive(serde::Serialize)]
-struct Result {
+struct SarifResult {
     #[serde(rename = "ruleId")]
     rule_id: String,
     level: String,
@@ -111,7 +111,7 @@ pub fn sarif_from_findings(findings: &[Finding], tool_name: &str) -> String {
     let rules = collect_rules(findings);
     let results = findings
         .iter()
-        .map(|f| Result {
+        .map(|f| SarifResult {
             rule_id: f.rule_id.clone(),
             level: sarif_level(f.severity),
             message: Message {

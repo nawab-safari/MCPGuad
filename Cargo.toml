@@ -25,7 +25,7 @@ clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 serde_json_canonicalizer = "0.4.1"
-sha2 = "0.11"
+sha2 = "0.10"
 hmac = "0.12"
 ureq = { version = "2.10", features = ["json", "tls"] }
 tracing = "0.1"
@@ -33,13 +33,15 @@ thiserror = "2.0"
 tempfile = "3.0"
 toml = "0.8"
 
+# Core runtime — required for snapshot/verify (stdio/http collectors use spawn_blocking)
+tokio = { version = "1", features = ["full"] }
+
 # Optional: rmcp for richer transport — not required for core verify/lock/tests
 rmcp = { version = "3.13", optional = true, features = ["client", "transport-child-process", "transport-streamable-http-client"] }
-tokio = { version = "1", optional = true, features = ["full"] }
 
 [features]
 default = []
-rmcp-transport = ["dep:rmcp", "dep:tokio"]
+rmcp-transport = ["dep:rmcp"]
 
 [lints.rust]
 unsafe_code = "forbid"

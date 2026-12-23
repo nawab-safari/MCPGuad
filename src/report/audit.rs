@@ -36,7 +36,8 @@ pub fn read_tail(n: usize) -> Vec<AuditEntry> {
     let path = audit_path();
     let text = match std::fs::read_to_string(&path) { Ok(t) => t, Err(_) => return Vec::new() };
     let mut out = Vec::new();
-    for line in text.lines().rev().take(n).rev() {
+    let lines: Vec<&str> = text.lines().collect();
+    for line in lines.iter().rev().take(n).rev() {
         if line.trim().is_empty() { continue; }
         if let Ok(e) = serde_json::from_str::<AuditEntry>(line) { out.push(e); }
     }

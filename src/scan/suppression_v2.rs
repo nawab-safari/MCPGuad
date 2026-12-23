@@ -59,7 +59,7 @@ pub fn is_expired(date: &str) -> bool {
     // Compare YYYY-MM-DD lexicographically to today approximated via build date? Use runtime date fallback: if date < 2025-01-01 consider expired for test.
     // For real, parse and compare to SystemTime. Simple: compare to today string generated.
     let today = today_string();
-    date < &today
+    date < today.as_str()
 }
 
 fn today_string() -> String {
