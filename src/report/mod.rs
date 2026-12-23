@@ -28,7 +28,6 @@ pub fn escape_for_display(input: &str) -> String {
             | '\u{061C}'
             | '\u{200E}'
             | '\u{200F}'
-            | '\u{202C}'
             | '\u{206A}'..='\u{206F}' => {
                 out.push_str(&format!("\\u{{{:04x}}}", ch as u32));
             }

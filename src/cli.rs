@@ -1,4 +1,6 @@
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{Arg, ArgAction, Command, CommandFactory, Parser, error::ErrorKind, FromArgMatches};
+
+// Re-export for tests that use `use clap::{CommandFactory, Parser}`
 
 /// mcpguard: snapshot MCP server definitions, detect drift, and block unapproved changes in CI
 #[derive(Debug)]
@@ -25,8 +27,6 @@ pub enum Commands {
     /// Score risk from capabilities
     Risk(RiskArgs),
 }
-
-impl Subcommand for Commands {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotArgs {
@@ -154,29 +154,116 @@ impl Default for RiskArgs {
     }
 }
 
+fn build_command() -> Command {
+    Command::new("mcpguard")
+        .version("0.2.0")
+        .about("Snapshot MCP server definitions, detect drift, and block unapproved changes in CI")
+        .long_about("mcpguard 0.2.0\nSnapshot MCP definitions, detect drift, block unapproved changes\n\nUsage: mcpguard <command> [options]\n\nCommands:\n  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)\n  diff         Compare two snapshots (--from --to)\n  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)\n  lock         Approve definitions and write mcp.lock (--from --out --yes)\n  verify       Fail if server differs from mcp.lock (--lockfile --target)\n  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)\n\nGlobal: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version")
+        .arg_required_else_help(true)
+        .subcommand_required(true)
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::Count)
+                .global(true)
+                .help("Increase verbosity"),
+        )
+        .arg(
+            Arg::new("quiet")
+                .short('q')
+                .long("quiet")
+                .action(ArgAction::SetTrue)
+                .global(true)
+                .help("Suppress non-error output"),
+        )
+        .arg(
+            Arg::new("policy")
+                .long("policy")
+                .value_name("PATH")
+                .global(true)
+                .help("Policy file path"),
+        )
+        .arg(
+            Arg::new("format")
+                .long("format")
+                .value_name("FORMAT")
+                .value_parser(["human", "json", "sarif", "text"])
+                .global(true)
+                .help("Output format"),
+        )
+        .subcommand(
+            Command::new("snapshot")
+                .about("Save current definitions to a file")
+                .arg(Arg::new("url").long("url").value_name("URL"))
+                .arg(Arg::new("out").long("out").short('o').value_name("PATH"))
+                .arg(Arg::new("transport").long("transport").value_name("TRANSPORT"))
+                .arg(Arg::new("header-env").long("header-env").value_name("NAME=ENVVAR").action(ArgAction::Append))
+                .arg(Arg::new("yes").long("yes").action(ArgAction::SetTrue))
+                .arg(Arg::new("timeout").long("timeout").value_name("SECS"))
+                .arg(Arg::new("max-bytes").long("max-bytes").value_name("BYTES"))
+                .arg(Arg::new("max-pages").long("max-pages").value_name("N")),
+        )
+        .subcommand(
+            Command::new("diff")
+                .about("Compare two snapshots, or a server against the lockfile")
+                .arg(Arg::new("from").long("from").value_name("PATH"))
+                .arg(Arg::new("to").long("to").value_name("PATH")),
+        )
+        .subcommand(
+            Command::new("scan")
+                .about("Run poisoning and risk checks")
+                .arg(Arg::new("input").long("input").value_name("PATH"))
+                .arg(Arg::new("strict").long("strict").action(ArgAction::SetTrue))
+                .arg(Arg::new("no-strict").long("no-strict").action(ArgAction::SetTrue)),
+        )
+        .subcommand(
+            Command::new("lock")
+                .about("Approve definitions and write mcp.lock")
+                .arg(Arg::new("from").long("from").value_name("PATH"))
+                .arg(Arg::new("out").long("out").value_name("PATH"))
+                .arg(Arg::new("yes").long("yes").action(ArgAction::SetTrue)),
+        )
+        .subcommand(
+            Command::new("verify")
+                .about("Fail if the server differs from mcp.lock")
+                .arg(Arg::new("lockfile").long("lockfile").value_name("PATH"))
+                .arg(Arg::new("target").long("target").value_name("PATH"))
+                .arg(Arg::new("transport").long("transport").value_name("TRANSPORT")),
+        )
+        .subcommand(
+            Command::new("risk")
+                .about("Score risk from capabilities")
+                .arg(Arg::new("input").long("input").value_name("PATH"))
+                .arg(Arg::new("command").long("command").value_name("CMD"))
+                .arg(Arg::new("env").long("env").value_name("ENV").action(ArgAction::Append)),
+        )
+}
+
 impl CommandFactory for Cli {
-    fn command() -> clap::Command {
-        clap::Command {
-            help_text: """mcpguard 0.2.0
-Snapshot MCP definitions, detect drift, block unapproved changes
+    fn command() -> Command {
+        build_command()
+    }
+    fn command_for_update() -> Command {
+        Self::command()
+    }
+}
 
-Usage: mcpguard <command> [options]
-
-Commands:
-  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)
-  diff         Compare two snapshots (--from --to)
-  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)
-  lock         Approve definitions and write mcp.lock (--from --out --yes)
-  verify       Fail if server differs from mcp.lock (--lockfile --target)
-  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)
-
-Global: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version""".to_string(),
-        }
+impl FromArgMatches for Cli {
+    fn from_arg_matches(_m: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        Err(clap::Error::raw(ErrorKind::InvalidValue, "from_arg_matches not implemented, use try_parse_from"))
+    }
+    fn update_from_arg_matches(&mut self, _m: &clap::ArgMatches) -> Result<(), clap::Error> {
+        Ok(())
     }
 }
 
 impl Parser for Cli {
-    fn try_parse_from<I, T>(args: I) -> Result<Self, String>
+    fn parse() -> Self {
+        let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+        Self::try_parse_from(args).unwrap_or_else(|e| e.exit())
+    }
+    fn try_parse_from<I, T>(args: I) -> Result<Self, clap::Error>
     where
         I: IntoIterator<Item = T>,
         T: Into<std::ffi::OsString> + Clone,
@@ -187,6 +274,20 @@ impl Parser for Cli {
             .map(|s| s.to_string_lossy().to_string())
             .collect();
 
+        let res = parse_inner(strings);
+        match res {
+            Ok(v) => Ok(v),
+            Err(msg) => Err(clap::Error::raw(ErrorKind::InvalidValue, msg)),
+        }
+    }
+}
+
+// Keep old function name for help generation in tests via default_help()
+pub fn default_help() -> String {
+    build_command().render_help().to_string()
+}
+
+fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
         if strings.len() < 2 {
             return Err(
                 "missing subcommand: expected one of snapshot, diff, scan, lock, verify, risk"
@@ -777,7 +878,7 @@ impl Parser for Cli {
                 }
                 Commands::Risk(a)
             }
-            "--help" | "-h" | "--version" | "-V" => return Err(clap::default_help()),
+            "--help" | "-h" | "--version" | "-V" => return Err(default_help()),
             other => {
                 return Err(format!(
                 "unknown subcommand '{other}': expected snapshot, diff, scan, lock, verify, risk"
@@ -785,14 +886,13 @@ impl Parser for Cli {
             }
         };
 
-        Ok(Self {
+        Ok(Cli {
             command,
             verbose,
             quiet,
             policy_path,
             format: global_format,
         })
-    }
 }
 
 fn validate_header_env_mapping(s: &str) -> Result<(), String> {
@@ -948,13 +1048,13 @@ mod tests {
     fn invalid_timeout_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--timeout", "0"]);
         assert!(res.is_err());
-        assert!(res.unwrap_err().contains("out of range"));
+        assert!(res.unwrap_err().to_string().contains("out of range"));
     }
     #[test]
     fn invalid_transport_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--transport", "ftp"]);
         assert!(res.is_err());
-        assert!(res.unwrap_err().contains("invalid --transport"));
+        assert!(res.unwrap_err().to_string().contains("invalid --transport"));
     }
 
     #[test]
@@ -990,7 +1090,7 @@ mod tests {
     fn invalid_header_env_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "snapshot", "--header-env", "badvalue"]);
         assert!(res.is_err());
-        assert!(res.unwrap_err().contains("expected NAME=ENVVAR"));
+        assert!(res.unwrap_err().to_string().contains("expected NAME=ENVVAR"));
     }
     #[test]
     fn empty_out_rejected() {
@@ -1018,7 +1118,7 @@ mod tests {
     fn format_invalid_rejected() {
         let res = Cli::try_parse_from(["mcpguard", "scan", "--format", "xml"]);
         assert!(res.is_err());
-        assert!(res.unwrap_err().contains("expected human|json|sarif"));
+        assert!(res.unwrap_err().to_string().contains("expected human|json|sarif"));
     }
     #[test]
     fn policy_flag_parsed() {

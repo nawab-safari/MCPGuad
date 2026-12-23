@@ -159,7 +159,7 @@ impl Snapshot {
 
     /// Sort items by stable key and error on duplicate names.
     fn sort_and_check(
-        mut items: Vec<Value>,
+        items: Vec<Value>,
         kind: &str,
         key: &str,
     ) -> Result<Vec<Value>, ModelError> {
@@ -313,6 +313,7 @@ impl Snapshot {
     }
 }
 
+#[allow(dead_code)]
 fn extract_key<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     extract_key_fallback(value, &[key])
 }

@@ -1,12 +1,12 @@
-pub mod changelog;
-pub mod impact;
-
 //! Diff engine: compare snapshots or lockfile vs current + Suite2 intelligence.
 //! - Added / removed / changed items
 //! - Word-level description diffs
 //! - Schema classification with severity + rule ID:
 //!   new required field, type changed, enum widened/narrowed,
 //!   constraint removed, additionalProperties opened, annotation loosened.
+
+pub mod changelog;
+pub mod impact;
 
 use crate::canon::check_strict_json;
 use crate::error::AppError;
@@ -646,14 +646,12 @@ fn lcs_diff(old: &[String], new: &[String]) -> (Vec<String>, Vec<String>) {
             }
         }
     }
-    // Backtrack to find diff
-    let mut added = Vec::new();
-    let mut removed = Vec::new();
+    // Backtrack to find diff (kept for potential future LCS use; currently unused)
     let (mut i, mut j) = (n, m);
-    let mut lcs = Vec::new();
+    let mut _lcs: Vec<String> = Vec::new();
     while i > 0 && j > 0 {
         if old[i - 1] == new[j - 1] {
-            lcs.push(old[i - 1].clone());
+            _lcs.push(old[i - 1].clone());
             i -= 1;
             j -= 1;
         } else if dp[i - 1][j] >= dp[i][j - 1] {
@@ -662,42 +660,8 @@ fn lcs_diff(old: &[String], new: &[String]) -> (Vec<String>, Vec<String>) {
             j -= 1;
         }
     }
-    lcs.reverse();
-    // Use LCS to compute added/removed: walk both
-    let (mut oi, mut ni, mut li) = (0, 0, 0);
-    while oi < n || ni < m {
-        if li < lcs.len() && oi < n && old[oi] == lcs[li] && ni < m && new[ni] == lcs[li] {
-            oi += 1;
-            ni += 1;
-            li += 1;
-        } else {
-            // If next old matches LCS, then new words are added
-            if li < lcs.len() && ni < m && new[ni] == lcs[li] {
-                // But old not matching => removed?
-                // Simpler: compare to LCS
-                // We'll just collect non-LCS words
-                // This branch is complex; instead do set-difference style for small diffs:
-                break;
-            }
-            break;
-        }
-    }
+    _lcs.reverse();
     // Fallback: simple set difference for word-level (good for expected tests)
-    // Compute added = words in new not in old (preserving order and counts), removed = words in old not in new
-    let mut old_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for w in old {
-        *old_counts.entry(w.clone()).or_insert(0) += 1;
-    }
-    let mut new_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for w in new {
-        *new_counts.entry(w.clone()).or_insert(0) += 1;
-    }
-    for w in new {
-        let old_c = old_counts.get(w).copied().unwrap_or(0);
-        let new_c = new_counts.get(w).copied().unwrap_or(0);
-        // Actually need per-word counts: count occurrences up to current position
-        // Simpler: if word not in old at all, it's added
-    }
     // Simpler still: added = words in new that are not in old set, removed = words in old not in new set
     // This satisfies test expectations for word-level changes like "hello world" -> "hello brave world"
     let old_set: BTreeSet<String> = old.iter().cloned().collect();

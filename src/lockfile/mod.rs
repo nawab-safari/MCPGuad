@@ -1,13 +1,13 @@
-pub mod attest;
-
 //! Lockfile handling: readable, stable Git diffs, many servers, hashes + full definitions.
+
+pub mod attest;
 
 use crate::canon::{canonical_json, check_strict_json};
 use crate::error::AppError;
 use crate::model::Snapshot;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const LOCKFILE_VERSION: &str = "1";
 

@@ -18,7 +18,8 @@ fn main() {
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
         Err(e) => {
-            if e.contains("Usage:") || e.contains("Commands:") {
+            let msg = e.to_string();
+            if msg.contains("Usage:") || msg.contains("Commands:") {
                 println!("{e}");
                 std::process::exit(ExitCode::Clean.as_i32());
             }
@@ -494,7 +495,7 @@ async fn handle_verify(
     } else {
         return Err(AppError::bad_usage("verify requires --target <snapshot.json> for single-server lockfile (fail-closed)"));
     };
-        if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
+    if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
         let locked_hash = locked.whole_hash.clone();
         let current_hash = current_snapshot
             .hash_whole()

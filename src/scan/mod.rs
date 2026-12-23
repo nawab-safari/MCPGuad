@@ -18,7 +18,7 @@ pub mod suppression_v2;
 
 use crate::error::AppError;
 use crate::model::Snapshot;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,6 +36,18 @@ impl std::fmt::Display for Severity {
             Self::Medium => write!(f, "medium"),
             Self::High => write!(f, "high"),
             Self::Critical => write!(f, "critical"),
+        }
+    }
+}
+
+impl Severity {
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "low" => Some(Self::Low),
+            "medium" => Some(Self::Medium),
+            "high" => Some(Self::High),
+            "critical" => Some(Self::Critical),
+            _ => None,
         }
     }
 }
@@ -84,7 +96,7 @@ pub fn scan_file(path: &Path, strict: bool) -> Result<Vec<Finding>, AppError> {
 }
 
 /// Scan every model-visible string in the snapshot.
-pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, AppError> {
+pub fn scan_snapshot(snapshot: &Snapshot, _strict: bool) -> Result<Vec<Finding>, AppError> {
     const MAX_FINDINGS: usize = 200;
     const MAX_STR_LEN: usize = 100_000;
 
@@ -188,7 +200,7 @@ pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, 
         // Simpler: run all, but if strict == false, we could skip low-severity bidi? Keep all for safety.
 
         // Apply suppressions (require reason)
-        for mut f in local {
+        for f in local {
             if is_suppressed(&f, &applicable_suppressions) {
                 continue;
             }
@@ -431,7 +443,6 @@ fn check_invisible_bidi_tag(text: &str, location: &str, out: &mut Vec<Finding>) 
             | '\u{061C}'
             | '\u{200E}'
             | '\u{200F}'
-            | '\u{202C}'
             | '\u{206A}'..='\u{206F}' => {
                 if !has_bidi {
                     evidence_bidi = format!("U+{:04X}", ch as u32);
@@ -1061,10 +1072,10 @@ mod tests {
 
     #[test]
     fn detects_encoded_blob_base64() {
-        let blob = "a".repeat(20) + &"A".repeat(80) + "==";
+        let _blob = "a".repeat(20) + &"A".repeat(80) + "==";
         // Actually need valid base64 length %4==0 and padding
-        let b64 = "Y".repeat(80) + "=="; // 82 chars, not multiple of 4, adjust
-        let b64_valid = "QUJD".repeat(25) + "=="; // 102 chars, but we adjust
+        let _b64 = "Y".repeat(80) + "=="; // 82 chars, not multiple of 4, adjust
+        let _b64_valid = "QUJD".repeat(25) + "=="; // 102 chars, but we adjust
         let payload = format!("hello {}", "QUJD".repeat(30)); // 120 chars base64-like
         let snap = snapshot_with_tool(json!({"name": "t1", "description": payload}));
         let findings = scan_snapshot(&snap, true).unwrap();
@@ -1293,7 +1304,7 @@ mod tests {
 
     #[test]
     fn malicious_sample_many_findings() {
-        let long_blob = "QUJD".repeat(40);
+        let _long_blob = "QUJD".repeat(40);
         let snap = Snapshot::new(
             server_meta(),
             vec![json!({

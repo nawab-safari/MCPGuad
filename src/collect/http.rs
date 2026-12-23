@@ -6,8 +6,7 @@ use crate::model::{ServerMeta, Snapshot};
 use std::collections::HashMap;
 use std::time::Duration;
 
-#[cfg(test)]
-use crate::collect::http::{parse_url, ParsedUrl};
+
 
 /// Collect snapshot via Streamable HTTP transport.
 pub async fn collect_http(options: &CollectOptions) -> Result<Snapshot, AppError> {
@@ -110,16 +109,13 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
     let mut http_client = HttpClient::new(parsed, headers, timeout, options.max_bytes)?;
 
     // Try discover, fallback to initialize
-    let mut server_meta: Option<ServerMeta> = None;
     let discover_params = serde_json::json!({
         "clientInfo": {"name": "mcpguard", "version": env!("CARGO_PKG_VERSION")},
         "protocolVersion": "2026-07-28",
         "capabilities": {}
     });
-    match http_client.post_json("server/discover", Some(discover_params)) {
-        Ok(result) => {
-            server_meta = parse_server_info(&result, "2026-07-28")?;
-        }
+    let server_meta: Option<ServerMeta> = match http_client.post_json("server/discover", Some(discover_params)) {
+        Ok(result) => parse_server_info(&result, "2026-07-28")?,
         Err(e)
             if e.to_string().contains("not implemented")
                 || e.to_string().contains("Method not found")
@@ -132,12 +128,13 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
                 "capabilities": {}
             });
             let result = http_client.post_json("initialize", Some(init_params))?;
-            server_meta = parse_server_info(&result, "2025-11-25")?;
+            let meta = parse_server_info(&result, "2025-11-25")?;
             // Send initialized notification (ignore errors)
             let _ = http_client.post_json("notifications/initialized", Some(serde_json::json!({})));
+            meta
         }
         Err(e) => return Err(e),
-    }
+    };
 
     let server = server_meta.ok_or_else(|| AppError::connection("failed to get server info"))?;
 
@@ -159,14 +156,14 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
 }
 
 #[derive(Debug, Clone)]
-struct ParsedUrl {
-    scheme: String,
-    host: String,
-    port: u16,
-    path: String,
+pub(crate) struct ParsedUrl {
+    pub(crate) scheme: String,
+    pub(crate) host: String,
+    pub(crate) port: u16,
+    pub(crate) path: String,
 }
 
-fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
+pub(crate) fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
     let (scheme, rest) = if let Some(r) = url.strip_prefix("http://") {
         ("http", r)
     } else if let Some(r) = url.strip_prefix("https://") {
@@ -231,6 +228,7 @@ fn parse_url(url: &str) -> Result<ParsedUrl, AppError> {
 struct HttpClient {
     url: String,
     headers: HashMap<String, String>,
+    #[allow(dead_code)]
     timeout: Duration,
     max_bytes: usize,
     next_id: u64,

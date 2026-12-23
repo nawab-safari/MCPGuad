@@ -15,7 +15,7 @@ struct Sarif {
 #[derive(serde::Serialize)]
 struct Run {
     tool: Tool,
-    results: Vec<Result>,
+    results: Vec<SarifResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     invocations: Option<Vec<Invocation>>,
 }
@@ -29,6 +29,7 @@ struct Tool {
 struct Driver {
     name: String,
     version: String,
+    #[allow(non_snake_case)]
     informationUri: String,
     rules: Vec<Rule>,
 }
@@ -37,7 +38,9 @@ struct Driver {
 struct Rule {
     id: String,
     name: String,
+    #[allow(non_snake_case)]
     shortDescription: Message,
+    #[allow(non_snake_case)]
     fullDescription: Message,
     #[serde(rename = "defaultConfiguration")]
     default_configuration: RuleConfig,
@@ -56,7 +59,7 @@ struct RuleProps {
 }
 
 #[derive(serde::Serialize)]
-struct Result {
+struct SarifResult {
     #[serde(rename = "ruleId")]
     rule_id: String,
     level: String,
@@ -111,7 +114,7 @@ pub fn sarif_from_findings(findings: &[Finding], tool_name: &str) -> String {
     let rules = collect_rules(findings);
     let results = findings
         .iter()
-        .map(|f| Result {
+        .map(|f| SarifResult {
             rule_id: f.rule_id.clone(),
             level: sarif_level(f.severity),
             message: Message {

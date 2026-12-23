@@ -151,11 +151,6 @@ pub fn score_snapshot(
     let mut tools = Vec::new();
     let mut all_caps: BTreeSet<Capability> = BTreeSet::new();
     for t in &snapshot.tools {
-        let name = t
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown")
-            .to_string();
         let tool_risk = score_tool(t, command, env_names);
         for tag in &tool_risk.tags {
             all_caps.insert(tag.capability);
@@ -506,7 +501,7 @@ fn walk_schema(
 fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     let lower = name.to_ascii_lowercase();
     // Filesystem
-    for kw in FILESYSTEM_KEYWORDS {
+    for &kw in FILESYSTEM_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -518,7 +513,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
         }
     }
     // Network
-    for kw in NETWORK_KEYWORDS {
+    for &kw in NETWORK_KEYWORDS {
         if lower.contains(kw) && !(kw == "api" && lower == "api") {
             // api alone is too generic but if param is exactly "api" we still consider? We'll require longer
             if kw == "api" && lower.len() <= 3 {
@@ -534,7 +529,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
         }
     }
     // Shell
-    for kw in SHELL_KEYWORDS {
+    for &kw in SHELL_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -546,7 +541,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
         }
     }
     // Secrets
-    for kw in SECRETS_KEYWORDS {
+    for &kw in SECRETS_KEYWORDS {
         if lower.contains(kw) {
             // Avoid flagging single "key" too aggressively unless combined
             if kw == "key" && lower == "key" {
@@ -579,7 +574,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
     }
     let lower = s.to_ascii_lowercase();
     // Check for capability mentions inside descriptions/enums/defaults
-    for kw in FILESYSTEM_KEYWORDS {
+    for &kw in FILESYSTEM_KEYWORDS {
         if lower.contains(kw) && path.contains("description") {
             // Only if description explicitly mentions file operations
             if is_filesystem_description_hint(&lower) {
@@ -597,7 +592,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
             }
         }
     }
-    for kw in NETWORK_KEYWORDS {
+    for &kw in NETWORK_KEYWORDS {
         if lower.contains(kw) && path.contains("description") {
             if is_network_description_hint(&lower) {
                 push_evidence(
@@ -614,7 +609,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
             }
         }
     }
-    for kw in SHELL_KEYWORDS {
+    for &kw in SHELL_KEYWORDS {
         if lower.contains(kw) && (path.contains("description") || path.contains("default")) {
             push_evidence(
                 out,
@@ -629,7 +624,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
             break;
         }
     }
-    for kw in SECRETS_KEYWORDS {
+    for &kw in SECRETS_KEYWORDS {
         if lower.contains(kw)
             && (path.contains("description") || path.contains("default") || path.contains("enum"))
         {
@@ -723,7 +718,7 @@ fn check_name_for_capabilities(
     out: &mut BTreeMap<Capability, Vec<Evidence>>,
 ) {
     let lower = name.to_ascii_lowercase();
-    for kw in FILESYSTEM_KEYWORDS {
+    for &kw in FILESYSTEM_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -734,7 +729,7 @@ fn check_name_for_capabilities(
             break;
         }
     }
-    for kw in NETWORK_KEYWORDS {
+    for &kw in NETWORK_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -745,7 +740,7 @@ fn check_name_for_capabilities(
             break;
         }
     }
-    for kw in SHELL_KEYWORDS {
+    for &kw in SHELL_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -756,7 +751,7 @@ fn check_name_for_capabilities(
             break;
         }
     }
-    for kw in SECRETS_KEYWORDS {
+    for &kw in SECRETS_KEYWORDS {
         if lower.contains(kw) {
             push_evidence(
                 out,
@@ -819,7 +814,7 @@ fn collect_annotation_evidences(
 fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     let lower = arg.to_ascii_lowercase();
     // Filesystem
-    for pat in &[
+    for &pat in &[
         "--allow-write",
         "--allow-read",
         "--allow-fs",
@@ -859,7 +854,7 @@ fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         }
     }
     // Network
-    for pat in &[
+    for &pat in &[
         "--port",
         "--host",
         "--allow-net",
@@ -890,7 +885,7 @@ fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         );
     }
     // Shell
-    for pat in &[
+    for &pat in &[
         "--allow-exec",
         "--allow-shell",
         "--allow-run",
@@ -913,7 +908,7 @@ fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         }
     }
     // Secrets - command args should never contain actual secrets, but flags indicating handling
-    for pat in &[
+    for &pat in &[
         "--token",
         "--password",
         "--secret",
@@ -935,9 +930,8 @@ fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
 
 fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     let upper = name.to_ascii_uppercase();
-    let lower = name.to_ascii_lowercase();
     // Filesystem envs
-    for pat in &[
+    for &pat in &[
         "PATH",
         "HOME",
         "TMPDIR",
@@ -952,7 +946,7 @@ fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     ] {
         if upper.contains(pat) {
             // PATH is too generic (always present) — we weight lower but still note
-            if *pat == "PATH" && upper == "PATH" {
+            if pat == "PATH" && upper == "PATH" {
                 // Skip flagging generic PATH alone as filesystem risk (too noisy) — but if combined with other signals, it will be.
                 continue;
             }
@@ -966,7 +960,7 @@ fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         }
     }
     // Network
-    for pat in &[
+    for &pat in &[
         "HOST", "PORT", "URL", "ENDPOINT", "PROXY", "API_URL", "HTTP_", "NETWORK",
     ] {
         if upper.contains(pat) {
@@ -980,7 +974,7 @@ fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         }
     }
     // Shell
-    for pat in &["SHELL", "COMSPEC", "BASH_ENV", "POWERSHELL"] {
+    for &pat in &["SHELL", "COMSPEC", "BASH_ENV", "POWERSHELL"] {
         if upper.contains(pat) {
             push_evidence(
                 out,
@@ -992,7 +986,7 @@ fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
         }
     }
     // Secrets
-    for pat in &[
+    for &pat in &[
         "SECRET",
         "TOKEN",
         "PASSWORD",
