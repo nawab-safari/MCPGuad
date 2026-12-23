@@ -1,7 +1,7 @@
 //! Tool call graph + risk propagation — Risk v2.
 //! Builds edges when a tool description mentions another tool (via tool-chaining heuristic),
 //! then propagates max risk via BFS.
-use crate::risk::{Capability, DangerousCombination, RiskLevel, ToolRisk};
+use crate::risk::{RiskLevel, ToolRisk};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Edge: caller -> callee by name match in description.
@@ -49,7 +49,7 @@ pub fn propagate_risk(tools: &[ToolRisk], graph: &BTreeMap<String, Vec<String>>)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::risk::{CapabilityTag, RiskLevel};
+    use crate::risk::RiskLevel;
     fn mk(tool: &str, score: u8, level: RiskLevel, reasons: Vec<&str>) -> ToolRisk {
         ToolRisk{ tool_name: tool.to_string(), tags: vec![], score, level, dangerous_combinations: vec![], reasons: reasons.into_iter().map(|s| s.to_string()).collect() }
     }

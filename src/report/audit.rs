@@ -1,6 +1,6 @@
 //! Audit Lake — append-only JSONL for every mcpguard invocation.
 //! Written to ~/.config/mcpguard/audit.jsonl, PII-free (hashes only, no secrets).
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuditEntry {

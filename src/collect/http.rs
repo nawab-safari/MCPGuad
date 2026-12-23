@@ -109,7 +109,7 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
     let mut http_client = HttpClient::new(parsed, headers, timeout, options.max_bytes)?;
 
     // Try discover, fallback to initialize
-    let mut server_meta: Option<ServerMeta> = None;
+    let mut server_meta: Option<ServerMeta>;
     let discover_params = serde_json::json!({
         "clientInfo": {"name": "mcpguard", "version": env!("CARGO_PKG_VERSION")},
         "protocolVersion": "2026-07-28",

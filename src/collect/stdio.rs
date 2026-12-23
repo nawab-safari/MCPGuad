@@ -259,7 +259,7 @@ fn run_protocol(
 ) -> Result<Snapshot, AppError> {
     let timeout = Duration::from_secs(options.timeout_secs);
     let mut client = JsonRpcClient::new(child, timeout, options.max_bytes)?;
-    let mut server_meta: Option<ServerMeta> = None;
+    let mut server_meta: Option<ServerMeta>;
     let discover_params = serde_json::json!({
         "clientInfo": {"name": "mcpguard", "version": env!("CARGO_PKG_VERSION")},
         "protocolVersion": "2026-07-28",
