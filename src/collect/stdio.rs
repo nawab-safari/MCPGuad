@@ -96,6 +96,7 @@ struct JsonRpcClient {
     stdout: BufReader<std::process::ChildStdout>,
     stderr: Option<BufReader<std::process::ChildStderr>>,
     next_id: u64,
+    #[allow(dead_code)]
     timeout: Duration,
     max_bytes: usize,
 }
