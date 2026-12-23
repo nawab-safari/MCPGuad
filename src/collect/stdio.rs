@@ -259,16 +259,13 @@ fn run_protocol(
 ) -> Result<Snapshot, AppError> {
     let timeout = Duration::from_secs(options.timeout_secs);
     let mut client = JsonRpcClient::new(child, timeout, options.max_bytes)?;
-    let mut server_meta: Option<ServerMeta>;
     let discover_params = serde_json::json!({
         "clientInfo": {"name": "mcpguard", "version": env!("CARGO_PKG_VERSION")},
         "protocolVersion": "2026-07-28",
         "capabilities": {}
     });
-    match client.send_request("server/discover", Some(discover_params)) {
-        Ok(result) => {
-            server_meta = parse_server_info(&result, "2026-07-28")?;
-        }
+    let server_meta: Option<ServerMeta> = match client.send_request("server/discover", Some(discover_params)) {
+        Ok(result) => parse_server_info(&result, "2026-07-28")?,
         Err(e)
             if e.to_string().contains("not implemented")
                 || e.to_string().contains("Method not found") =>
@@ -280,13 +277,14 @@ fn run_protocol(
                 "capabilities": {}
             });
             let result = client.send_request("initialize", Some(init_params))?;
-            server_meta = parse_server_info(&result, "2025-11-25")?;
+            let meta = parse_server_info(&result, "2025-11-25")?;
             let _ = client.send_request("notifications/initialized", Some(serde_json::json!({})));
+            meta
         }
         Err(e) => {
             return Err(e);
         }
-    }
+    };
     let server = server_meta.ok_or_else(|| {
         AppError::connection("failed to get server info from discover/initialize")
     })?;

@@ -96,7 +96,7 @@ pub fn scan_file(path: &Path, strict: bool) -> Result<Vec<Finding>, AppError> {
 }
 
 /// Scan every model-visible string in the snapshot.
-pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, AppError> {
+pub fn scan_snapshot(snapshot: &Snapshot, _strict: bool) -> Result<Vec<Finding>, AppError> {
     const MAX_FINDINGS: usize = 200;
     const MAX_STR_LEN: usize = 100_000;
 
@@ -200,7 +200,7 @@ pub fn scan_snapshot(snapshot: &Snapshot, strict: bool) -> Result<Vec<Finding>, 
         // Simpler: run all, but if strict == false, we could skip low-severity bidi? Keep all for safety.
 
         // Apply suppressions (require reason)
-        for mut f in local {
+        for f in local {
             if is_suppressed(&f, &applicable_suppressions) {
                 continue;
             }
@@ -443,7 +443,6 @@ fn check_invisible_bidi_tag(text: &str, location: &str, out: &mut Vec<Finding>) 
             | '\u{061C}'
             | '\u{200E}'
             | '\u{200F}'
-            | '\u{202C}'
             | '\u{206A}'..='\u{206F}' => {
                 if !has_bidi {
                     evidence_bidi = format!("U+{:04X}", ch as u32);

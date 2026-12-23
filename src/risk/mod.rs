@@ -151,11 +151,6 @@ pub fn score_snapshot(
     let mut tools = Vec::new();
     let mut all_caps: BTreeSet<Capability> = BTreeSet::new();
     for t in &snapshot.tools {
-        let name = t
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown")
-            .to_string();
         let tool_risk = score_tool(t, command, env_names);
         for tag in &tool_risk.tags {
             all_caps.insert(tag.capability);
@@ -935,7 +930,6 @@ fn check_command_arg(arg: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
 
 fn check_env_var(name: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     let upper = name.to_ascii_uppercase();
-    let lower = name.to_ascii_lowercase();
     // Filesystem envs
     for &pat in &[
         "PATH",
