@@ -201,10 +201,10 @@ impl PaginationTracker {
             )));
         }
         self.pages += 1;
-        if self.pages >= self.max_pages {
+        if self.pages > self.max_pages {
             return Err(AppError::bad_usage(format!(
-                "page limit exceeded: {} pages",
-                self.max_pages
+                "page limit exceeded: {} pages (max {})",
+                self.pages, self.max_pages
             )));
         }
         Ok(Some(c))
@@ -364,6 +364,16 @@ mod tests {
         let err = tracker.next(Some("c".to_string())).unwrap_err();
         assert!(err.to_string().contains("page limit"));
         assert_eq!(err.exit_code().as_i32(), 2);
+    }
+
+    #[test]
+    fn h1_pagination_off_by_one_must_allow_max_pages_cursors() {
+        // FAILING TEST for H1: max_pages=2 should allow 2 cursors (3 pages total), old >= blocked on 2nd
+        let mut tracker = PaginationTracker::new(2);
+        assert!(tracker.next(Some("a".to_string())).is_ok(), "1st cursor should pass");
+        assert!(tracker.next(Some("b".to_string())).is_ok(), "2nd cursor should pass when max_pages=2 (old >= failed here)");
+        // 3rd should fail
+        assert!(tracker.next(Some("c".to_string())).is_err(), "3rd cursor must exceed limit");
     }
 
     #[test]

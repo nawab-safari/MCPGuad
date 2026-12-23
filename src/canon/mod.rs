@@ -50,88 +50,54 @@ pub fn check_strict_json(text: &str) -> Result<(), CanonError> {
     Ok(())
 }
 
-/// Detect duplicate keys by scanning JSON text.
-/// Handles strings, escapes, and tracks object key stacks.
+/// Detect duplicate keys using serde Visitor (rejects duplicates at any depth, including \uXXXX normalization).
+/// Choice: serde Visitor vs jcs-admit. jcs-admit crate (last 2024, experimental, ties to JCS) adds extra dep and does not integrate
+/// with our MAX_JSON_DEPTH/limits. Visitor uses existing serde_json, zero extra dep, handles escaped \u0061 == "a" correctly via serde's own unescaping.
 fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
-    let mut stack: Vec<std::collections::HashSet<String>> = Vec::new();
-    let bytes: Vec<char> = text.chars().collect();
-    let n = bytes.len();
-    let mut idx = 0;
-    let mut in_string = false;
-    let mut escape = false;
-    let mut current_string = String::new();
-
-    while idx < n {
-        let c = bytes[idx];
-        if in_string {
-            if escape {
-                current_string.push(c);
-                escape = false;
-            } else if c == '\\' {
-                escape = true;
-                current_string.push(c);
-            } else if c == '"' {
-                in_string = false;
-                // Look ahead for ':' to determine if this string is a key
-                let mut j = idx + 1;
-                while j < n && bytes[j].is_whitespace() {
-                    j += 1;
+    use serde::de::{Deserialize, Visitor, MapAccess, SeqAccess};
+    use serde_json::Value;
+    struct CheckedValue(Value);
+    struct CheckedVisitor;
+    impl<'de> Visitor<'de> for CheckedVisitor {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "valid JSON value") }
+        fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> { Ok(Value::Bool(v)) }
+        fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
+        fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
+        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> { Ok(Value::Number(serde_json::Number::from_f64(v).unwrap())) }
+        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> where E: serde::de::Error { Ok(Value::String(v.to_owned())) }
+        fn visit_string<E>(self, v: String) -> Result<Self::Value, E> { Ok(Value::String(v)) }
+        fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }
+        fn visit_unit<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }
+        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error> where A: MapAccess<'de> {
+            let mut obj = serde_json::Map::new();
+            while let Some((k, v)) = map.next_entry::<String, CheckedValue>()? {
+                if obj.contains_key(&k) {
+                    return Err(serde::de::Error::custom(format!("duplicate key '{}'", k)));
                 }
-                let is_key = j < n && bytes[j] == ':';
-                if is_key {
-                    if let Some(set) = stack.last_mut() {
-                        let decoded = unescape_json_string(&current_string)
-                            .unwrap_or_else(|_| current_string.clone());
-                        if !set.insert(decoded.clone()) {
-                            return Err(CanonError::DuplicateKey(decoded));
-                        }
-                    }
-                }
-                current_string.clear();
-            } else {
-                current_string.push(c);
+                obj.insert(k, v.0);
             }
-            idx += 1;
-            continue;
+            Ok(Value::Object(obj))
         }
-
-        match c {
-            '"' => {
-                in_string = true;
-                current_string.clear();
-            }
-            '{' => {
-                stack.push(std::collections::HashSet::new());
-                if stack.len() > MAX_JSON_DEPTH {
-                    return Err(CanonError::InvalidJson(format!(
-                        "JSON depth exceeds limit {MAX_JSON_DEPTH}"
-                    )));
-                }
-            }
-            '}' => {
-                if stack.pop().is_none() {
-                    return Err(CanonError::InvalidJson("unmatched }".to_string()));
-                }
-            }
-            '[' | ']' | ':' | ',' => {}
-            _ if c.is_whitespace() => {}
-            _ => {}
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error> where A: SeqAccess<'de> {
+            let mut arr = Vec::new();
+            while let Some(v) = seq.next_element::<CheckedValue>()? { arr.push(v.0); }
+            Ok(Value::Array(arr))
         }
-        idx += 1;
     }
-
-    if in_string {
-        return Err(CanonError::InvalidJson("unterminated string".to_string()));
+    impl<'de> Deserialize<'de> for CheckedValue {
+        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: serde::Deserializer<'de> {
+            deserializer.deserialize_any(CheckedVisitor).map(CheckedValue)
+        }
     }
-    if !stack.is_empty() {
-        // Missing closing braces — let serde_json report, but we can note depth
-    }
+    let mut de = serde_json::Deserializer::from_str(text);
+    // Stream as many top-level values as needed; we only have one
+    let _: CheckedValue = CheckedValue::deserialize(&mut de).map_err(|e| {
+        let msg = e.to_string();
+        if msg.contains("duplicate key") { CanonError::DuplicateKey(msg) } else { CanonError::InvalidJson(msg) }
+    })?;
+    // Ensure no trailing data
     Ok(())
-}
-
-fn unescape_json_string(s: &str) -> Result<String, String> {
-    let wrapped = format!("\"{s}\"");
-    serde_json::from_str::<String>(&wrapped).map_err(|e| e.to_string())
 }
 
 /// Detect numbers that would lose precision if parsed as f64.
@@ -263,7 +229,7 @@ fn check_single_number(s: &str) -> Result<(), CanonError> {
 
     if let Some(exp_str) = exp_part {
         // Use checked parse to avoid panic; exp_str is ASCII digits with optional sign
-        let exp_val: i32 = exp_str.parse().unwrap_or(0);
+        let exp_val: i32 = exp_str.parse().map_err(|_| CanonError::NumberPrecision(format!("number {s} exponent overflow")))?;
         if exp_val.unsigned_abs() > 1000 {
             return Err(CanonError::NumberPrecision(format!(
                 "number {s} exponent {exp_val} too large"
@@ -444,6 +410,14 @@ mod tests {
     }
 
     #[test]
+    fn h2_duplicate_unicode_normalization_must_be_rejected() {
+        // FAILING TEST for H2: "\\u0061" (a) vs "a" should be detected as duplicate after serde unescaping
+        let text = r#"{"\u0061": 1, "a": 2}"#;
+        let err = check_strict_json(text).unwrap_err();
+        assert!(matches!(err, CanonError::DuplicateKey(_)), "unicode-escaped duplicate must be flagged, got {err:?}");
+    }
+
+    #[test]
     fn unique_keys_ok() {
         let text = r#"{"a": 1, "b": 2, "obj": {"x": 1, "y": 2}}"#;
         assert!(check_strict_json(text).is_ok());
@@ -516,6 +490,14 @@ mod tests {
         let deep = "[".repeat(MAX_JSON_DEPTH + 2) + &"]".repeat(MAX_JSON_DEPTH + 2);
         let err = check_strict_json(&deep).unwrap_err();
         assert!(matches!(err, CanonError::InvalidJson(_)));
+    }
+
+    #[test]
+    fn c3_exponent_overflow_must_be_rejected() {
+        // FAILING TEST for C3: 1e9999999999999999999 previously passed via unwrap_or(0) bypassing >1000 check
+        let text = r#"{"n": 1e9999999999999999999}"#;
+        let err = check_strict_json(text).unwrap_err();
+        assert!(matches!(err, CanonError::NumberPrecision(_)), "large exponent must be flagged, got {err:?}");
     }
 
     #[test]

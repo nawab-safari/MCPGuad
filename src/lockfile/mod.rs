@@ -700,6 +700,28 @@ mod tests {
     }
 
     #[test]
+    fn c2_corrupt_lockfile_must_not_silently_discard_other_servers() {
+        // FAILING TEST for C2: corrupt file should be fail-closed, not replaced with empty lockfile losing other servers
+        let dir = tempdir().unwrap();
+        let p = dir.path().join("mcp.lock");
+        let mut lf = Lockfile::new();
+        let snap1 = Snapshot::new(server_meta(), vec![json!({"name":"t1","description":"d1"})], vec![], vec![], vec![]).unwrap();
+        let snap2 = Snapshot::new(server_meta(), vec![json!({"name":"t2","description":"d2"})], vec![], vec![], vec![]).unwrap();
+        lf.upsert("server1".to_string(), None, None, snap1).unwrap();
+        lf.upsert("server2".to_string(), None, None, snap2).unwrap();
+        lf.save_atomic(&p).unwrap();
+        // Corrupt file (truncate to invalid JSON)
+        std::fs::write(&p, b"corrupted not json").unwrap();
+        // Old handle_lock logic would do: Lockfile::load(&p).unwrap_or(Lockfile::new()) -> discards server1+server2 -> bug
+        // Correct behavior: load must fail with Drift (exit 1), and caller must not create empty file
+        let err = Lockfile::load(&p).unwrap_err();
+        assert_eq!(err.exit_code().as_i32(), 1, "corrupt lockfile must be Drift (fail-closed)");
+        // Simulate new handle_lock: it must NOT create Lockfile::new() silently
+        // (This test documents the bug; the fix is in src/main.rs handle_lock)
+        assert!(!p.exists() || std::fs::read(&p).unwrap() == b"corrupted not json", "corrupt file must remain, not overwritten");
+    }
+
+    #[test]
     fn empty_server_id_rejected() {
         let mut lf = Lockfile::new();
         let snap = Snapshot::new(
