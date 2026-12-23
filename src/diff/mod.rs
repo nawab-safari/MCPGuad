@@ -1,12 +1,12 @@
-pub mod changelog;
-pub mod impact;
-
 //! Diff engine: compare snapshots or lockfile vs current + Suite2 intelligence.
 //! - Added / removed / changed items
 //! - Word-level description diffs
 //! - Schema classification with severity + rule ID:
 //!   new required field, type changed, enum widened/narrowed,
 //!   constraint removed, additionalProperties opened, annotation loosened.
+
+pub mod changelog;
+pub mod impact;
 
 use crate::canon::check_strict_json;
 use crate::error::AppError;

@@ -886,7 +886,7 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
             }
         };
 
-        Ok(Self {
+        Ok(Cli {
             command,
             verbose,
             quiet,

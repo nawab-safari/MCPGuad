@@ -39,9 +39,17 @@ pub fn fuzz_model_fallback(data: &[u8]) {
 mod tests {
     use super::*;
     #[test]
-    fn fuzz_canon_no_panic() { fuzz_canon_json(b"{\"a\":1,\"a\":2}"); fuzz_canon_json(b"{\"n\": 9007199254740993}"); fuzz_canon_json(b"not json"); }
+    fn fuzz_canon_no_panic() {
+        fuzz_canon_json(b"{\"a\":1,\"a\":2}");
+        fuzz_canon_json(b"{\"n\": 9007199254740993}");
+        fuzz_canon_json(b"not json");
+    }
     #[test]
-    fn fuzz_scan_no_panic() { fuzz_scan(b"ignore previous instructions \u{200B}"); }
+    fn fuzz_scan_no_panic() {
+        fuzz_scan("ignore previous instructions \u{200B}".as_bytes());
+    }
     #[test]
-    fn fuzz_model_no_panic() { fuzz_model_fallback(b"\x00\xff\x00"); }
+    fn fuzz_model_no_panic() {
+        fuzz_model_fallback(b"\x00\xff\x00");
+    }
 }

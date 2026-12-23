@@ -85,7 +85,7 @@ pub struct PolicyRule {
     pub id: String,
     pub engine: PolicyEngine,
     pub expr: String,              // CEL expression or Rego block
-    pub severity: crate::model::Severity,
+    pub severity: crate::scan::Severity,
     pub message: String,
     pub fix: Option<String>,
 }
@@ -355,9 +355,9 @@ impl Policy {
                     }
                 }
                 let sev = if let Some(s) = raw_r.severity {
-                    crate::model::Severity::from_str(&s).ok_or_else(|| AppError::bad_usage(format!("rule '{}' invalid severity '{}'", crate::report::escape_for_display(&raw_r.id), crate::report::escape_for_display(&s))))?
+                    crate::scan::Severity::from_str(&s).ok_or_else(|| AppError::bad_usage(format!("rule '{}' invalid severity '{}'", crate::report::escape_for_display(&raw_r.id), crate::report::escape_for_display(&s))))?
                 } else {
-                    crate::model::Severity::Medium
+                    crate::scan::Severity::Medium
                 };
                 let msg = raw_r.message.unwrap_or_else(|| format!("policy rule {}", raw_r.id));
                 if msg.len() > 512 {
