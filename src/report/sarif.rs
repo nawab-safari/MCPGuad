@@ -29,6 +29,7 @@ struct Tool {
 struct Driver {
     name: String,
     version: String,
+    #[allow(non_snake_case)]
     informationUri: String,
     rules: Vec<Rule>,
 }
@@ -37,7 +38,9 @@ struct Driver {
 struct Rule {
     id: String,
     name: String,
+    #[allow(non_snake_case)]
     shortDescription: Message,
+    #[allow(non_snake_case)]
     fullDescription: Message,
     #[serde(rename = "defaultConfiguration")]
     default_configuration: RuleConfig,

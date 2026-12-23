@@ -313,6 +313,7 @@ impl Snapshot {
     }
 }
 
+#[allow(dead_code)]
 fn extract_key<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     extract_key_fallback(value, &[key])
 }
