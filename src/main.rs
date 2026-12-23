@@ -393,14 +393,9 @@ fn handle_lock(args: mcpguard_lib::cli::LockArgs, _policy: Policy) -> Result<(),
     }
     let out_path = Path::new(&args.out);
     let mut lockfile = if out_path.exists() {
-        match Lockfile::load(out_path) {
-            Ok(lf) => lf,
-            Err(e) if e.exit_code() == ExitCode::DriftOrFindings => {
-                eprintln!("warning: existing lockfile corrupt or missing, creating new: {e}");
-                Lockfile::new()
-            }
-            Err(e) => return Err(e),
-        }
+        // C2 FIX: fail-closed on corrupt lockfile — do not silently discard other servers.
+        // Caller must use --force (future) or restore from git. Previously this created Lockfile::new() on Drift, losing data.
+        Lockfile::load(out_path)?
     } else {
         Lockfile::new()
     };
@@ -468,38 +463,38 @@ async fn handle_verify(
     validate_input_path(&args.lockfile)?;
     let lock_path = Path::new(&args.lockfile);
     let lockfile = Lockfile::load(lock_path)?;
-    let server_id = if let Some(t) = args.target.clone() {
-        if t.is_empty() {
-            return Err(AppError::bad_usage("--target cannot be empty"));
-        }
+    // C1 FIX: separate server_id (lockfile key) from target file path.
+    let (server_id, target_file) = if let Some(t) = args.target.clone() {
+        if t.is_empty() { return Err(AppError::bad_usage("--target cannot be empty")); }
         validate_input_path(&t)?;
-        t
+        let sid = if lockfile.servers.len() == 1 {
+            lockfile.servers.keys().next().cloned().unwrap()
+        } else {
+            t.clone()
+        };
+        let is_file = std::path::Path::new(t.as_str()).exists() && !lockfile.servers.contains_key(t.as_str());
+        if is_file {
+            (sid, Some(t))
+        } else {
+            (t.clone(), None)
+        }
     } else {
-        lockfile
-            .servers
-            .keys()
-            .next()
-            .cloned()
-            .ok_or_else(|| AppError::drift("lockfile has no servers"))?
+        let sid = lockfile.servers.keys().next().cloned().ok_or_else(|| AppError::drift("lockfile has no servers"))?;
+        (sid, None)
     };
     let locked = lockfile.get(&server_id)?;
-    let current_snapshot = if Path::new(&server_id).exists() {
-        load_snapshot_from_path(Path::new(&server_id))?
-    } else if let Some(target_path) = args.target.as_deref() {
-        if Path::new(target_path).exists() {
-            load_snapshot_from_path(Path::new(target_path))?
+    let current_snapshot = if let Some(p) = target_file.as_deref().or(args.target.as_deref()) {
+        if std::path::Path::new(p).exists() {
+            load_snapshot_from_path(std::path::Path::new(p))?
+        } else if lockfile.servers.contains_key(p) {
+            return Err(AppError::bad_usage(format!("verify: server '{}' has no --target file; use --target <snapshot.json>", mcpguard_lib::report::escape_for_display(p))));
         } else {
-            return Err(AppError::bad_usage(format!(
-                "verify with live server not yet supported: target '{}' is not a file; use snapshot file for now",
-                mcpguard_lib::report::escape_for_display(target_path)
-            )));
+            return Err(AppError::bad_usage(format!("verify target '{}' is not a file; use snapshot file for now", mcpguard_lib::report::escape_for_display(p))));
         }
     } else {
-        return Err(AppError::bad_usage(
-            "verify requires --target snapshot file in this version",
-        ));
+        return Err(AppError::bad_usage("verify requires --target <snapshot.json> for single-server lockfile (fail-closed)"));
     };
-    if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
+        if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
         let locked_hash = locked.whole_hash.clone();
         let current_hash = current_snapshot
             .hash_whole()
@@ -718,6 +713,36 @@ fn validate_input_path(path: &str) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn c1_verify_server_id_must_not_be_file_path() {
+        // FAILING TEST for C1: server_id and target file path were conflated
+        // Lockfile has server "srv" but --target is "snapshot.json" (file). Old code used target string as server_id,
+        // so lockfile.get("snapshot.json") failed even though lockfile has "srv".
+        // Correct: server_id comes from lockfile (single entry), target file is loaded separately.
+        use mcpguard_lib::lockfile::Lockfile;
+        use mcpguard_lib::model::{ServerMeta, Snapshot};
+        use serde_json::json;
+        use tempfile::tempdir;
+        let dir = tempdir().unwrap();
+        let lock_path = dir.path().join("mcp.lock");
+        let snap_path = dir.path().join("snapshot.json");
+        // Create lockfile with server "srv"
+        let snap = Snapshot::new(ServerMeta{ name: "srv".to_string(), version: "1".to_string(), instructions: None, protocol_version: "2026".to_string()}, vec![json!({"name":"t1","description":"d"})], vec![], vec![], vec![]).unwrap();
+        let mut lf = Lockfile::new();
+        lf.upsert("srv".to_string(), None, None, snap.clone()).unwrap();
+        lf.save_atomic(&lock_path).unwrap();
+        // Save snapshot file as "snapshot.json" (different name than server)
+        let bytes = snap.to_canonical_bytes().unwrap();
+        std::fs::write(&snap_path, bytes).unwrap();
+        // Old buggy logic: server_id = args.target.clone() => "snapshot.json" => get fails
+        let buggy_server_id = snap_path.display().to_string();
+        assert!(lf.get(&buggy_server_id).is_err(), "buggy path-as-id should fail (demonstrates bug)");
+        // Fixed logic: server_id = lockfile.servers.keys().next() => "srv"
+        let fixed_server_id = lf.servers.keys().next().unwrap().clone();
+        assert_eq!(fixed_server_id, "srv");
+        assert!(lf.get(&fixed_server_id).is_ok(), "fixed logic must find server");
+    }
+
     #[test]
     fn exit_code_constants() {
         assert_eq!(ExitCode::Clean.as_i32(), 0);

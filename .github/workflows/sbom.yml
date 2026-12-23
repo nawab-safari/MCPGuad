@@ -17,12 +17,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Install cyclonedx
-        run: cargo install cargo-cyclonedx --locked || echo "cyclonedx install optional"
+        run: cargo install cargo-cyclonedx --locked
       - name: Generate CycloneDX SBOM
         run: |
-          cargo cyclonedx --format json --override-filename sbom.cyclonedx.json || echo '{"bomFormat":"CycloneDX"}' > sbom.cyclonedx.json
+          cargo cyclonedx --format json --override-filename sbom.cyclonedx.json
           ls -lh sbom.cyclonedx.json
           cat sbom.cyclonedx.json | head -n 80
+          test -s sbom.cyclonedx.json
+          jq -e '.bomFormat == "CycloneDX"' sbom.cyclonedx.json > /dev/null
       - name: Upload SBOM
         uses: actions/upload-artifact@v4
         with:
