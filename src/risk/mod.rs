@@ -507,7 +507,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     let lower = name.to_ascii_lowercase();
     // Filesystem
     for kw in FILESYSTEM_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Filesystem,
@@ -519,9 +519,9 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Network
     for kw in NETWORK_KEYWORDS {
-        if lower.contains(*kw) && !(**kw == "api" && lower == "api") {
+        if lower.contains(kw) && !(kw == "api" && lower == "api") {
             // api alone is too generic but if param is exactly "api" we still consider? We'll require longer
-            if **kw == "api" && lower.len() <= 3 {
+            if kw == "api" && lower.len() <= 3 {
                 continue;
             }
             push_evidence(
@@ -535,7 +535,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Shell
     for kw in SHELL_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Shell,
@@ -547,9 +547,9 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Secrets
     for kw in SECRETS_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             // Avoid flagging single "key" too aggressively unless combined
-            if *kw == "key" && lower == "key" {
+            if kw == "key" && lower == "key" {
                 // Still flag but with note about false positive possibility
                 push_evidence(
                     out,
@@ -580,7 +580,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
     let lower = s.to_ascii_lowercase();
     // Check for capability mentions inside descriptions/enums/defaults
     for kw in FILESYSTEM_KEYWORDS {
-        if lower.contains(*kw) && path.contains("description") {
+        if lower.contains(kw) && path.contains("description") {
             // Only if description explicitly mentions file operations
             if is_filesystem_description_hint(&lower) {
                 push_evidence(
@@ -598,7 +598,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
         }
     }
     for kw in NETWORK_KEYWORDS {
-        if lower.contains(*kw) && path.contains("description") {
+        if lower.contains(kw) && path.contains("description") {
             if is_network_description_hint(&lower) {
                 push_evidence(
                     out,
@@ -615,7 +615,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
         }
     }
     for kw in SHELL_KEYWORDS {
-        if lower.contains(*kw) && (path.contains("description") || path.contains("default")) {
+        if lower.contains(kw) && (path.contains("description") || path.contains("default")) {
             push_evidence(
                 out,
                 Capability::Shell,
@@ -630,7 +630,7 @@ fn check_string_value(s: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Ev
         }
     }
     for kw in SECRETS_KEYWORDS {
-        if lower.contains(*kw)
+        if lower.contains(kw)
             && (path.contains("description") || path.contains("default") || path.contains("enum"))
         {
             push_evidence(
@@ -724,7 +724,7 @@ fn check_name_for_capabilities(
 ) {
     let lower = name.to_ascii_lowercase();
     for kw in FILESYSTEM_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Filesystem,
@@ -735,7 +735,7 @@ fn check_name_for_capabilities(
         }
     }
     for kw in NETWORK_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Network,
@@ -746,7 +746,7 @@ fn check_name_for_capabilities(
         }
     }
     for kw in SHELL_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Shell,
@@ -757,7 +757,7 @@ fn check_name_for_capabilities(
         }
     }
     for kw in SECRETS_KEYWORDS {
-        if lower.contains(*kw) {
+        if lower.contains(kw) {
             push_evidence(
                 out,
                 Capability::Secrets,
