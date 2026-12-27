@@ -158,7 +158,11 @@ fn build_command() -> Command {
     Command::new("mcpguard")
         .version("0.2.0")
         .about("Snapshot MCP server definitions, detect drift, and block unapproved changes in CI")
-        .long_about("mcpguard 0.2.0\nSnapshot MCP definitions, detect drift, block unapproved changes\n\nUsage: mcpguard <command> [options]\n\nCommands:\n  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)\n  diff         Compare two snapshots (--from --to)\n  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)\n  lock         Approve definitions and write mcp.lock (--from --out --yes)\n  verify       Fail if server differs from mcp.lock (--lockfile --target)\n  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)\n\nGlobal: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version")
+        .long_about(
+            "mcpguard 0.2.0\nSnapshot MCP definitions, detect drift, block unapproved changes\n\n\
+Usage: mcpguard <command> [options]\n\n\
+Commands:\n  snapshot     Save current definitions to a file (--url or -- <cmd>, --transport auto|stdio|http|sse|websocket|grpc|cloud|bedrock|vertex|openai|anthropic)\n  diff         Compare two snapshots (--from --to)\n  scan         Run poisoning heuristics (--input, SCAN001-014, --strict)\n  lock         Approve definitions and write mcp.lock (--from --out --yes)\n  verify       Fail if server differs from mcp.lock (--lockfile --target)\n  risk         Score risk (--input, filesystem/network/shell/secrets, ATT&CK)\n\nGlobal: --policy <path>, --format human|json|sarif, -v/--verbose, -q/--quiet, --help, --version"
+        )
         .arg_required_else_help(true)
         .subcommand_required(true)
         .arg(
@@ -268,10 +272,10 @@ impl Parser for Cli {
         I: IntoIterator<Item = T>,
         T: Into<std::ffi::OsString> + Clone,
     {
-        let os_strings: Vec<std::ffi::OsString> = args.into_iter().map(|x| x.into()).collect();
+        let os_strings: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
         let strings: Vec<String> = os_strings
             .iter()
-            .map(|s| s.to_string_lossy().to_string())
+            .map(|s| s.to_string_lossy().into_owned())
             .collect();
 
         let res = parse_inner(strings);
@@ -334,12 +338,16 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
         }
 
         let sub = strings[sub_idx].as_str();
-        // Note: global flags inside subcommand args already handled above for --policy/--format; verbose/quiet only counted once (first pass) to avoid double-count
+        // Note: global flags inside subcommand args already handled above for
+        // --policy/--format; verbose/quiet only counted once (first pass) to avoid
+        // double-count
 
         let command = match sub {
             "snapshot" => {
-                let mut a = SnapshotArgs::default();
-                a.format = global_format.clone();
+                let mut a = SnapshotArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 let mut trailing: Vec<String> = Vec::new();
                 let mut in_trailing = false;
@@ -496,9 +504,7 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                         _ => {
                             if !arg.starts_with('-') && a.command.is_none() {
                                 a.command = Some(arg.clone());
-                                while let Some(rest) = iter.next() {
-                                    a.args.push(rest.clone());
-                                }
+                                a.args.extend(iter.cloned());
                                 break;
                             }
                         }
@@ -517,8 +523,10 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                 Commands::Snapshot(a)
             }
             "diff" => {
-                let mut a = DiffArgs::default();
-                a.format = global_format.clone();
+                let mut a = DiffArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
@@ -584,8 +592,10 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                 Commands::Diff(a)
             }
             "scan" => {
-                let mut a = ScanArgs::default();
-                a.format = global_format.clone();
+                let mut a = ScanArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
@@ -637,8 +647,10 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                 Commands::Scan(a)
             }
             "lock" => {
-                let mut a = LockArgs::default();
-                a.format = global_format.clone();
+                let mut a = LockArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
@@ -708,8 +720,10 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                 Commands::Lock(a)
             }
             "verify" => {
-                let mut a = VerifyArgs::default();
-                a.format = global_format.clone();
+                let mut a = VerifyArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {
@@ -810,8 +824,10 @@ fn parse_inner(strings: Vec<String>) -> Result<Cli, String> {
                 Commands::Verify(a)
             }
             "risk" => {
-                let mut a = RiskArgs::default();
-                a.format = global_format.clone();
+                let mut a = RiskArgs {
+                    format: global_format.clone(),
+                    ..Default::default()
+                };
                 let mut iter = strings.iter().skip(sub_idx + 1).peekable();
                 while let Some(arg) = iter.next() {
                     match arg.as_str() {

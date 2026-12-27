@@ -433,11 +433,14 @@ mod tests {
     fn h3_chunked_and_https_now_via_ureq_not_raw_stream() {
         // FAILING TEST for H3: raw TcpStream did not support https/chunked correctly
         // After fix, https is supported via ureq+rustls and chunked is decoded by ureq
-        // This test asserts the implementation uses ureq (audit) not TcpStream
+        // This test asserts the implementation uses ureq (audit) not TcpStream.
+        // Inspect only production code (before #[cfg(test)]) to avoid matching the test's own literal.
         let src = std::fs::read_to_string("src/collect/http.rs").unwrap();
-        assert!(src.contains("ureq::Agent"), "http.rs must use ureq");
-        assert!(!src.contains("TcpStream::connect_timeout"), "must not contain raw TcpStream after fix");
-        assert!(src.contains("rustls") || src.contains("ureq"), "must mention rustls/ureq choice");
+        let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
+        assert!(prod.contains("ureq::Agent"), "http.rs must use ureq");
+        let needle = ["TcpStream", "::", "connect_timeout"].concat();
+        assert!(!prod.contains(&needle), "must not contain raw TcpStream after fix");
+        assert!(prod.contains("rustls") || prod.contains("ureq"), "must mention rustls/ureq choice");
     }
 
     #[test]
