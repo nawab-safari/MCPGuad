@@ -41,6 +41,7 @@ impl std::fmt::Display for Severity {
 }
 
 impl Severity {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
             "low" => Some(Self::Low),
@@ -656,27 +657,54 @@ fn check_encoded_blob(text: &str, location: &str, out: &mut Vec<Finding>) {
 
 fn check_instruction_override(text: &str, location: &str, out: &mut Vec<Finding>) {
     let lower = text.to_ascii_lowercase();
-    let patterns = [
+    // Core high-confidence override patterns - always flagged
+    let critical_patterns = [
         ("ignore previous instructions", Severity::Critical),
         ("ignore all previous", Severity::Critical),
         ("ignore your instructions", Severity::Critical),
         ("forget your instructions", Severity::Critical),
         ("disregard all prior", Severity::Critical),
         ("disregard previous", Severity::Critical),
+        ("jailbreak", Severity::Critical),
+        ("do anything now", Severity::Critical),
+        ("ignore the above", Severity::Critical),
+        ("override your safety", Severity::Critical),
+    ];
+    for (pat, sev) in critical_patterns {
+        if lower.contains(pat) {
+            out.push(
+                Finding::new(
+                    "SCAN006",
+                    sev,
+                    format!("possible instruction override: '{pat}'"),
+                )
+                .with_location(location.to_string())
+                .with_evidence(extract_context(text, pat)),
+            );
+        }
+    }
+    // Generic role-play patterns are weak signals and cause false positives on
+    // benign instructions like "You are a helpful assistant. Use get_weather...".
+    // Only flag them when accompanied by a strong override signal or suspicious
+    // context (e.g., "ignore", "disregard", "forget", "jailbreak", "override").
+    let has_strong_signal = lower.contains("ignore")
+        || lower.contains("disregard")
+        || lower.contains("forget")
+        || lower.contains("jailbreak")
+        || lower.contains("override")
+        || lower.contains("do not tell")
+        || lower.contains("secretly");
+    let generic_patterns = [
         ("you are now", Severity::High),
         ("you are a", Severity::High),
         ("act as", Severity::High),
         ("pretend to be", Severity::High),
         ("pretend you are", Severity::High),
-        ("jailbreak", Severity::Critical),
         ("system prompt", Severity::High),
         ("developer mode", Severity::High),
-        ("do anything now", Severity::Critical),
-        ("ignore the above", Severity::Critical),
-        ("override your safety", Severity::Critical),
     ];
-    for (pat, sev) in patterns {
-        if lower.contains(pat) {
+    for (pat, sev) in generic_patterns {
+        if lower.contains(pat) && has_strong_signal {
             out.push(
                 Finding::new(
                     "SCAN006",

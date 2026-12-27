@@ -31,7 +31,7 @@ jobs:
         run: |
           ./mcpguard-x86_64-unknown-linux-musl --help
           ./mcpguard-x86_64-unknown-linux-musl --version
-          ./tests/test_readme.sh || echo "readme test needs debug build, skipping musl full"
+          ./tests/test_readme.sh
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -52,6 +52,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo fmt --check || echo "fmt ignored"
-      - run: cargo test -- --nocapture || echo "tests failed (ignored in PR) -> continue"
-      - run: bash tests/test_readme.sh || echo "readme test ignored in PR"
+      - run: cargo fmt --check
+      - run: cargo test -- --nocapture
+      - run: bash tests/test_readme.sh

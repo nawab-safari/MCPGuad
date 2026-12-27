@@ -242,7 +242,15 @@ fn handle_diff(args: mcpguard_lib::cli::DiffArgs, policy: Policy) -> Result<(), 
             "added_tools": diff.added_tools,
             "removed_tools": diff.removed_tools,
             "modified_tools": diff.modified_tools,
-            "schema_changes": filtered_changes.iter().map(|c| serde_json::json!({"rule_id": c.rule_id, "severity": c.severity.to_string(), "path": c.path, "message": c.message})).collect::<Vec<_>>()
+            "schema_changes": filtered_changes
+                .iter()
+                .map(|c| serde_json::json!({
+                    "rule_id": c.rule_id,
+                    "severity": c.severity.to_string(),
+                    "path": c.path,
+                    "message": c.message
+                }))
+                .collect::<Vec<_>>()
         });
         serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".to_string())
     } else if args.format == "sarif" {
@@ -488,9 +496,15 @@ async fn handle_verify(
         if std::path::Path::new(p).exists() {
             load_snapshot_from_path(std::path::Path::new(p))?
         } else if lockfile.servers.contains_key(p) {
-            return Err(AppError::bad_usage(format!("verify: server '{}' has no --target file; use --target <snapshot.json>", mcpguard_lib::report::escape_for_display(p))));
+            return Err(AppError::bad_usage(format!(
+                "verify: server '{}' has no --target file; use --target <snapshot.json>",
+                mcpguard_lib::report::escape_for_display(p)
+            )));
         } else {
-            return Err(AppError::bad_usage(format!("verify target '{}' is not a file; use snapshot file for now", mcpguard_lib::report::escape_for_display(p))));
+            return Err(AppError::bad_usage(format!(
+                "verify target '{}' is not a file; use snapshot file for now",
+                mcpguard_lib::report::escape_for_display(p)
+            )));
         }
     } else {
         return Err(AppError::bad_usage("verify requires --target <snapshot.json> for single-server lockfile (fail-closed)"));
@@ -508,7 +522,16 @@ async fn handle_verify(
             truncate(&current_hash, 12)
         );
         if args.format == "json" {
-            println!("{}", serde_json::json!({"drift": true, "server": server_id, "locked_hash": locked_hash, "current_hash": current_hash}).to_string());
+            println!(
+                "{}",
+                serde_json::json!({
+                    "drift": true,
+                    "server": server_id,
+                    "locked_hash": locked_hash,
+                    "current_hash": current_hash
+                })
+                .to_string()
+            );
         } else if args.format == "sarif" {
             let f = mcpguard_lib::scan::Finding::new(
                 "DRIFT001",

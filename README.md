@@ -29,7 +29,7 @@ chmod +x mcpguard-x86_64-unknown-linux-musl
 
 ```bash
 # 1. Snapshot a stdio server (asks unless --yes)
-mcpguard snapshot -- python3 demo/rugpull_server.py --state /tmp/rugpull.json --out snap.json --yes --transport auto
+mcpguard snapshot --out snap.json --yes --transport auto -- python3 demo/rugpull_server.py --state /tmp/rugpull.json
 
 # 2. Snapshot HTTP (header from env, never logged)
 export TOKEN=secret123
@@ -72,7 +72,7 @@ cargo test fuzz -- --nocapture
 ls ~/.config/mcpguard/audit.jsonl ~/.config/mcpguard/history.jsonl
 ```
 
-Every command in this README is tested in CI (`cargo test -- --nocapture` + `tests/test_readme.sh` + `tests/integration_suite.sh`).
+Every command in this README is tested in CI (`cargo test -- --nocapture` + `tests/test_readme.sh`).
 
 ## Suites overview (1–6, shipped on `arena/d368ad8d-mcpguad`)
 
@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install --locked mcpguard   # or musl binary + sha256 + SLSA provenance
-      - run: mcpguard snapshot -- python3 server.py --out snap.json --yes --transport auto
+      - run: mcpguard snapshot --out snap.json --yes --transport auto -- python3 server.py
       - run: mcpguard scan --input snap.json --format sarif --policy mcpguard.toml > scan.sarif
       - uses: github/codeql-action/upload-sarif@v3
         with: { sarif_file: scan.sarif }
@@ -166,11 +166,11 @@ repos:
 
 ```bash
 rm -f /tmp/rugpull.json
-mcpguard snapshot -- python3 demo/rugpull_server.py --state /tmp/rugpull.json --out snap1.json --yes
+mcpguard snapshot --out snap1.json --yes -- python3 demo/rugpull_server.py --state /tmp/rugpull.json
 mcpguard lock --from snap1.json --out mcp.lock --yes
 mcpguard scan --input snap1.json --format human  # clean
 
-mcpguard snapshot -- python3 demo/rugpull_server.py --state /tmp/rugpull.json --out snap2.json --yes
+mcpguard snapshot --out snap2.json --yes -- python3 demo/rugpull_server.py --state /tmp/rugpull.json
 mcpguard diff --from snap1.json --to snap2.json --format human
 # → added tools: pаyment (U+0430 homograph SCAN004), REQ001, TYPE001, ENUM001, ANNOT002, SCAN011 cross-string etc.
 mcpguard scan --input snap2.json --format sarif > rugpull.sarif
@@ -197,4 +197,4 @@ mcpguard verify --lockfile mcp.lock --target snap2.json  # drift → exit 1
 - No network except target server at runtime.
 
 ---
-*Every command above is exercised by `tests/test_readme.sh` + `tests/integration_suite.sh` + `cargo test`. Run `cargo audit` + `cargo deny check` in CI.*
+*Every command above is exercised by `tests/test_readme.sh` + `cargo test`. Run `cargo audit` + `cargo deny check` in CI.*

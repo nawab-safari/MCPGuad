@@ -5,6 +5,7 @@ use crate::risk::{RiskLevel, ToolRisk};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Edge: caller -> callee by name match in description.
+#[allow(clippy::type_complexity)]
 pub fn build_call_graph(tools: &[ToolRisk]) -> BTreeMap<String, Vec<String>> {
     let names: BTreeSet<String> = tools.iter().map(|t| t.tool_name.clone()).collect();
     let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -24,6 +25,7 @@ pub fn build_call_graph(tools: &[ToolRisk]) -> BTreeMap<String, Vec<String>> {
 
 /// Propagate risk: each node's score becomes max(self, max neighbor score - 10) iteratively.
 /// Returns map tool_name -> propagated_score.
+#[allow(clippy::type_complexity)]
 pub fn propagate_risk(tools: &[ToolRisk], graph: &BTreeMap<String, Vec<String>>) -> BTreeMap<String, u8> {
     let mut scores: BTreeMap<String, u8> = tools.iter().map(|t| (t.tool_name.clone(), t.score)).collect();
     // BFS from high-risk nodes

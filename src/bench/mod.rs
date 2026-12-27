@@ -17,8 +17,17 @@ pub fn bench_snapshot_hash(sample: &str, iterations: usize) -> BenchResult {
         let _ = snap.hash_whole().expect("hash");
     }
     let elapsed_ms = start.elapsed().as_millis();
-    let ops = if elapsed_ms == 0 { iterations as f64 * 1000.0 } else { iterations as f64 * 1000.0 / elapsed_ms as f64 };
-    BenchResult { name: "snapshot_hash".to_string(), iterations, elapsed_ms, ops_per_sec: ops }
+    let ops = if elapsed_ms == 0 {
+        iterations as f64 * 1000.0
+    } else {
+        iterations as f64 * 1000.0 / elapsed_ms as f64
+    };
+    BenchResult {
+        name: "snapshot_hash".to_string(),
+        iterations,
+        elapsed_ms,
+        ops_per_sec: ops,
+    }
 }
 
 pub fn bench_scan(sample: &str, iterations: usize) -> BenchResult {
@@ -28,8 +37,17 @@ pub fn bench_scan(sample: &str, iterations: usize) -> BenchResult {
         let _ = crate::scan::scan_snapshot(&snap, true).expect("scan");
     }
     let elapsed_ms = start.elapsed().as_millis();
-    let ops = if elapsed_ms == 0 { iterations as f64 * 1000.0 } else { iterations as f64 * 1000.0 / elapsed_ms as f64 };
-    BenchResult { name: "scan".to_string(), iterations, elapsed_ms, ops_per_sec: ops }
+    let ops = if elapsed_ms == 0 {
+        iterations as f64 * 1000.0
+    } else {
+        iterations as f64 * 1000.0 / elapsed_ms as f64
+    };
+    BenchResult {
+        name: "scan".to_string(),
+        iterations,
+        elapsed_ms,
+        ops_per_sec: ops,
+    }
 }
 
 pub fn bench_collect_limits() -> BenchResult {
@@ -37,7 +55,12 @@ pub fn bench_collect_limits() -> BenchResult {
     let deep = "{\"a\":".to_string() + &"\"x\",".repeat(10) + "\"z\":1}";
     let start = Instant::now();
     let _ = check_strict_json(&deep);
-    BenchResult { name: "canon_limits".to_string(), iterations: 1, elapsed_ms: start.elapsed().as_millis(), ops_per_sec: 1000.0 }
+    BenchResult {
+        name: "canon_limits".to_string(),
+        iterations: 1,
+        elapsed_ms: start.elapsed().as_millis(),
+        ops_per_sec: 1000.0,
+    }
 }
 
 #[cfg(test)]

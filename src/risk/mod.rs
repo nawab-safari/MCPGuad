@@ -459,6 +459,16 @@ fn collect_param_evidences(
     walk_schema(schema, "inputSchema", out);
 }
 
+fn is_properties_container(path: &str) -> bool {
+    // Only immediate children of a `properties` object are param names.
+    // path is like "inputSchema/properties" or "inputSchema/properties/city/..." - we only want the first level.
+    // We consider path == "inputSchema/properties" or ends_with "/properties" where the next segment is a param.
+    // Simpler: path ends with "properties" is container; also handle "inputSchema" for top-level?
+    // The call site passes path = "inputSchema" initially, so its direct children would be schema keywords, not params.
+    // Only children directly under ".../properties" are param names.
+    path == "inputSchema/properties" || path.ends_with("/properties")
+}
+
 fn walk_schema(
     value: &serde_json::Value,
     path: &str,
@@ -468,14 +478,13 @@ fn walk_schema(
         serde_json::Value::Object(map) => {
             for (k, v) in map {
                 let cur_path = format!("{}/{}", path, k);
-                // k itself may be a param name like "file_path"
-                if path.contains("properties") || path == "inputSchema" {
-                    // k is a property name
+                // Only param names are keys directly under a properties object; do not treat metadata keys like
+                // "description"/"type"/"enum" as param names (they caused false-critical on benign schemas).
+                if is_properties_container(path) {
                     check_param_name(k, &cur_path, out);
                 }
                 // Check string values for capability hints (description, title, etc.)
                 if let Some(s) = v.as_str() {
-                    // For all string fields, check if they mention capabilities
                     check_string_value(s, &cur_path, out);
                 }
                 // Recurse
@@ -498,11 +507,69 @@ fn walk_schema(
     }
 }
 
+fn contains_keyword_token(haystack: &str, keyword: &str) -> bool {
+    // Token-boundary matching: keyword must appear as separate token or with clear
+    // separators (underscore, hyphen, dot) or camelCase transition. Avoids false
+    // positives like "ip" inside "description" or "script" inside "description".
+    // For short keywords (<=3) require strict token boundaries; for longer allow
+    // substring but still check that the match is not strictly inside a larger word
+    // without separator.
+    let kw = keyword.to_ascii_lowercase();
+    let hs = haystack.to_ascii_lowercase();
+    if hs == kw {
+        return true;
+    }
+    // Split haystack into tokens on non-alphanumeric separators plus camelCase boundaries
+    // Simple: replace '_' '-' '.' with space and split camelCase by inserting space
+    // before uppercase in original? Since haystack is lowercased, we lost camelCase info.
+    // Alternative: search for keyword with boundary checks directly on lowercased string.
+    let mut idx = 0;
+    while let Some(pos) = hs[idx..].find(&kw) {
+        let start = idx + pos;
+        let end = start + kw.len();
+        let before = if start == 0 {
+            None
+        } else {
+            hs.as_bytes().get(start - 1).map(|b| *b as char)
+        };
+        let after = hs.as_bytes().get(end).map(|b| *b as char);
+        let before_is_alnum = before.map(|c| c.is_ascii_alphanumeric()).unwrap_or(false);
+        let after_is_alnum = after.map(|c| c.is_ascii_alphanumeric()).unwrap_or(false);
+        // For short keywords, require not inside alphanum word
+        if kw.len() <= 3 {
+            if !before_is_alnum && !after_is_alnum {
+                return true;
+            }
+            // Also allow underscore/hyphen boundaries which are not alnum? Actually '_' is not alnum? But we treat '_' as separator, so before '_' would be not alnum - already covered.
+            // Check explicit separators
+            let before_ok = before.is_none() || matches!(before, Some('_') | Some('-') | Some('.') | None);
+            let after_ok = after.is_none() || matches!(after, Some('_') | Some('-') | Some('.') | None);
+            if before_ok || after_ok {
+                // Need both? For short, require at least one boundary to be non-alnum
+                if !before_is_alnum || !after_is_alnum {
+                    return true;
+                }
+            }
+        } else {
+            // Longer keywords: same strict boundaries to avoid false positives like
+            // "script" inside "description".
+            if !before_is_alnum && !after_is_alnum {
+                return true;
+            }
+        }
+        idx = start + 1;
+        if idx >= hs.len() {
+            break;
+        }
+    }
+    false
+}
+
 fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<Evidence>>) {
     let lower = name.to_ascii_lowercase();
     // Filesystem
     for &kw in FILESYSTEM_KEYWORDS {
-        if lower.contains(kw) {
+        if contains_keyword_token(&lower, kw) {
             push_evidence(
                 out,
                 Capability::Filesystem,
@@ -514,11 +581,13 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Network
     for &kw in NETWORK_KEYWORDS {
-        if lower.contains(kw) && !(kw == "api" && lower == "api") {
-            // api alone is too generic but if param is exactly "api" we still consider? We'll require longer
-            if kw == "api" && lower.len() <= 3 {
-                continue;
-            }
+        if kw == "api" && lower == "api" {
+            continue;
+        }
+        if kw == "api" && lower.len() <= 3 {
+            continue;
+        }
+        if contains_keyword_token(&lower, kw) {
             push_evidence(
                 out,
                 Capability::Network,
@@ -530,7 +599,7 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Shell
     for &kw in SHELL_KEYWORDS {
-        if lower.contains(kw) {
+        if contains_keyword_token(&lower, kw) {
             push_evidence(
                 out,
                 Capability::Shell,
@@ -542,10 +611,8 @@ fn check_param_name(name: &str, path: &str, out: &mut BTreeMap<Capability, Vec<E
     }
     // Secrets
     for &kw in SECRETS_KEYWORDS {
-        if lower.contains(kw) {
-            // Avoid flagging single "key" too aggressively unless combined
+        if contains_keyword_token(&lower, kw) {
             if kw == "key" && lower == "key" {
-                // Still flag but with note about false positive possibility
                 push_evidence(
                     out,
                     Capability::Secrets,

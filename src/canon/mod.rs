@@ -50,9 +50,12 @@ pub fn check_strict_json(text: &str) -> Result<(), CanonError> {
     Ok(())
 }
 
-/// Detect duplicate keys using serde Visitor (rejects duplicates at any depth, including \uXXXX normalization).
-/// Choice: serde Visitor vs jcs-admit. jcs-admit crate (last 2024, experimental, ties to JCS) adds extra dep and does not integrate
-/// with our MAX_JSON_DEPTH/limits. Visitor uses existing serde_json, zero extra dep, handles escaped \u0061 == "a" correctly via serde's own unescaping.
+/// Detect duplicate keys using serde Visitor
+/// (rejects duplicates at any depth, including \uXXXX normalization).
+/// Choice: serde Visitor vs jcs-admit. jcs-admit crate (last 2024, experimental,
+/// ties to JCS) adds extra dep and does not integrate
+/// with our MAX_JSON_DEPTH/limits. Visitor uses existing serde_json, zero extra
+/// dep, handles escaped \u0061 == "a" correctly via serde's own unescaping.
 fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
     use serde::de::{Deserialize, Visitor, MapAccess, SeqAccess};
     use serde_json::Value;
@@ -64,7 +67,14 @@ fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
         fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> { Ok(Value::Bool(v)) }
         fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
         fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
-        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> where E: serde::de::Error { serde_json::Number::from_f64(v).map(|n| Value::Number(n)).ok_or_else(|| serde::de::Error::custom(format!("invalid f64 {}", v))) }
+        fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            serde_json::Number::from_f64(v)
+                .map(Value::Number)
+                .ok_or_else(|| serde::de::Error::custom(format!("invalid f64 {}", v)))
+        }
         fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> where E: serde::de::Error { Ok(Value::String(v.to_owned())) }
         fn visit_string<E>(self, v: String) -> Result<Self::Value, E> { Ok(Value::String(v)) }
         fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }

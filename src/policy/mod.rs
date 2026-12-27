@@ -19,6 +19,7 @@ pub enum FailLevel {
 }
 
 impl FailLevel {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().as_str() {
             "low" => Ok(Self::Low),
@@ -62,6 +63,7 @@ pub enum PolicyEngine {
 }
 
 impl PolicyEngine {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().as_str() {
             "native" | "rust" => Ok(Self::Native),
@@ -94,6 +96,7 @@ pub struct PolicyRule {
 pub enum RbacRole { Reviewer, Admin }
 
 impl RbacRole {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().as_str() { "reviewer" => Ok(Self::Reviewer), "admin" => Ok(Self::Admin), _ => Err(format!("invalid role '{s}': expected reviewer|admin")) }
     }
