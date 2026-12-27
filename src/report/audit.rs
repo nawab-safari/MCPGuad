@@ -23,10 +23,16 @@ fn audit_path() -> PathBuf {
 
 pub fn record(entry: &AuditEntry) {
     let path = audit_path();
-    if let Some(parent) = path.parent() { let _ = std::fs::create_dir_all(parent); }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     if let Ok(line) = serde_json::to_string(entry) {
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
             let _ = writeln!(f, "{}", line);
         }
     }
@@ -34,18 +40,29 @@ pub fn record(entry: &AuditEntry) {
 
 pub fn read_tail(n: usize) -> Vec<AuditEntry> {
     let path = audit_path();
-    let text = match std::fs::read_to_string(&path) { Ok(t) => t, Err(_) => return Vec::new() };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
     let mut out = Vec::new();
     let lines: Vec<&str> = text.lines().collect();
     for line in lines.iter().rev().take(n).rev() {
-        if line.trim().is_empty() { continue; }
-        if let Ok(e) = serde_json::from_str::<AuditEntry>(line) { out.push(e); }
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Ok(e) = serde_json::from_str::<AuditEntry>(line) {
+            out.push(e);
+        }
     }
     out
 }
 
 pub fn now_timestamp() -> String {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs().to_string()
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .to_string()
 }
 
 #[cfg(test)]
@@ -53,7 +70,15 @@ mod tests {
     use super::*;
     #[test]
     fn audit_roundtrip_does_not_panic() {
-        let e = AuditEntry{ timestamp: now_timestamp(), command: "scan".to_string(), policy_source: "<default>".to_string(), lockfile_hash: None, snapshot_hash: Some("abc".to_string()), result: "ok".to_string(), version: env!("CARGO_PKG_VERSION").to_string() };
+        let e = AuditEntry {
+            timestamp: now_timestamp(),
+            command: "scan".to_string(),
+            policy_source: "<default>".to_string(),
+            lockfile_hash: None,
+            snapshot_hash: Some("abc".to_string()),
+            result: "ok".to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+        };
         record(&e);
         let tail = read_tail(5);
         let _ = tail.len();

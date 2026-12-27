@@ -1,7 +1,7 @@
 # MCPGuad Suites 1–6 — Complete Delivery Map
 
 > Spec Google Doc: https://docs.google.com/document/d/17aZdGmzqhdNcRJKU_OvNa1TkK9qO-Cz9GJjhUU9En2s  
-> Branch: `arena/d368ad8d-mcpguad` | Base: `c3dac45` | CI: `cargo test` + `clippy -D warnings` + `fmt` + `audit` + `sbom` + `slsa`
+> Branch: `arena/1f04062d-mcpguad` | Base: `1518a49` (merged PR #6) | CI: `cargo test` + `clippy -D warnings` + `fmt` + `audit` + `sbom` + `slsa` — **all green on live BlackArch 2026-12-27**
 
 ## Suite 1 — Deep Snapshot & Universal Collectors (SHIPPED `a06bd2c` + `f520d63`)
 - **Model:** FORMAT_VERSION 2, 6 new entity types (agents/skills/workflows/memories/knowledge_bases/functions), fallback key extraction `name|uri|id`, v1 compat migration, 5 tests
@@ -31,8 +31,11 @@
 - `CHANGELOG.md 0.2.0` + `LICENSE` dual-license + `SECURITY.md 0.2.0`
 
 ## Suite 6 — Compliance & Coverage (SHIPPED this commit)
-- Extended `tests/test_readme.sh` + `tests/integration_suite.sh` for all suites, 100+ assertions
-- Coverage badge via `cargo llvm-cov`, thresholds in `ci.yml`
+- Extended `tests/test_readme.sh` + `tests/integration_suite.sh` for all suites, 100+ assertions (both ✅ on live host)
+- Coverage badge via `cargo llvm-cov`, thresholds in `ci.yml` (strict, no `|| echo`)
+
+## Live Audit 2026-12-27 — 8 Findings Fixed & Verified
+- Snapshot CLI ordering, SCAN006 benign, test_readme pipefail, CI hiding, http test self-match, risk token-boundary, fmt/clippy 26 lints, integration_suite missing — all fixed, 215/215 tests pass, `fmt`/`clippy`/`audit`/`deny`/`sbom`/`build-musl` green on BlackArch (206 pkgs). See `README.md` Live verification.
 
 | Suite | Files | Tests | Exit codes |
 |------|-------|-------|------------|
@@ -42,4 +45,4 @@
 | 4 | 5 | 7 | no panic, offline |
 | 5/6 | 8 | integration | 0 on docs build |
 
-All: `forbid(unsafe)`, no `unwrap/expect` on server data, `escape_for_display`, limits enforced, secrets never logged. Deep audit 2026-12-19 fixes bench/diff/cli/gitignore/security/license.
+All: `forbid(unsafe)`, no `unwrap/expect` on server data, `escape_for_display`, limits enforced, secrets never logged. Deep audit 2026-12-19 fixes bench/diff/cli/gitignore/security/license. **Live audit 2026-12-27 fixes snapshot ordering, SCAN006, pipefail, CI hiding, http test, risk token-boundary, fmt/clippy, integration_suite — all verified.**

@@ -6,8 +6,6 @@ use crate::model::{ServerMeta, Snapshot};
 use std::collections::HashMap;
 use std::time::Duration;
 
-
-
 /// Collect snapshot via Streamable HTTP transport.
 pub async fn collect_http(options: &CollectOptions) -> Result<Snapshot, AppError> {
     let opts = options.clone();
@@ -114,7 +112,9 @@ fn collect_http_blocking(options: &CollectOptions) -> Result<Snapshot, AppError>
         "protocolVersion": "2026-07-28",
         "capabilities": {}
     });
-    let server_meta: Option<ServerMeta> = match http_client.post_json("server/discover", Some(discover_params)) {
+    let server_meta: Option<ServerMeta> = match http_client
+        .post_json("server/discover", Some(discover_params))
+    {
         Ok(result) => parse_server_info(&result, "2026-07-28")?,
         Err(e)
             if e.to_string().contains("not implemented")
@@ -243,11 +243,19 @@ impl HttpClient {
         max_bytes: usize,
     ) -> Result<Self, AppError> {
         // Reconstruct full URL (http only; https now supported via rustls)
-        let url = format!("{}://{}:{}{}", parsed.scheme, parsed.host, parsed.port, parsed.path);
-        let agent = ureq::AgentBuilder::new()
-            .timeout(timeout)
-            .build();
-        Ok(Self { url, headers, timeout, max_bytes, next_id: 1, agent })
+        let url = format!(
+            "{}://{}:{}{}",
+            parsed.scheme, parsed.host, parsed.port, parsed.path
+        );
+        let agent = ureq::AgentBuilder::new().timeout(timeout).build();
+        Ok(Self {
+            url,
+            headers,
+            timeout,
+            max_bytes,
+            next_id: 1,
+            agent,
+        })
     }
 
     fn post_json(
@@ -262,12 +270,16 @@ impl HttpClient {
             "id": id,
             "method": method,
         });
-        if let Some(p) = params { req_obj["params"] = p; }
+        if let Some(p) = params {
+            req_obj["params"] = p;
+        }
         let body = serde_json::to_string(&req_obj)
             .map_err(|e| AppError::bad_usage(format!("cannot serialize request {method}: {e}")))?;
         check_size_limit(body.len(), self.max_bytes)?;
 
-        let mut req = self.agent.post(&self.url)
+        let mut req = self
+            .agent
+            .post(&self.url)
             .set("Content-Type", "application/json")
             .set("Accept", "application/json");
         for (k, v) in &self.headers {
@@ -276,44 +288,70 @@ impl HttpClient {
         let resp = req.send_string(&body).map_err(|e| match e {
             ureq::Error::Status(code, resp) => {
                 let preview = resp.into_string().unwrap_or_default();
-                AppError::connection(format!("HTTP error {code}: {}", crate::report::escape_for_display(&truncate(&preview, 500))))
-            },
-            ureq::Error::Transport(t) => AppError::connection(format!("transport error for {method}: {t}")),
+                AppError::connection(format!(
+                    "HTTP error {code}: {}",
+                    crate::report::escape_for_display(&truncate(&preview, 500))
+                ))
+            }
+            ureq::Error::Transport(t) => {
+                AppError::connection(format!("transport error for {method}: {t}"))
+            }
         })?;
 
         // Check content-length header
         if let Some(cl) = resp.header("Content-Length") {
             if let Ok(n) = cl.parse::<usize>() {
                 if n > self.max_bytes {
-                    return Err(AppError::bad_usage(format!("content-length {n} exceeds max_bytes {}", self.max_bytes)));
+                    return Err(AppError::bad_usage(format!(
+                        "content-length {n} exceeds max_bytes {}",
+                        self.max_bytes
+                    )));
                 }
             }
         }
         // Reject chunked if oversized - ureq handles decoding, but we still check size
-        let response_body = resp.into_string().map_err(|e| AppError::connection(format!("failed to read body: {e}")))?;
+        let response_body = resp
+            .into_string()
+            .map_err(|e| AppError::connection(format!("failed to read body: {e}")))?;
 
         check_size_limit(response_body.len(), self.max_bytes)?;
         crate::canon::check_strict_json(&response_body).map_err(|e| {
             AppError::connection(format!("response strict check failed for {method}: {e}"))
         })?;
         let resp_val: serde_json::Value = serde_json::from_str(&response_body).map_err(|e| {
-            AppError::connection(format!("invalid JSON response for {method}: {e} truncated: {}", crate::report::escape_for_display(&truncate(&response_body, 500))))
+            AppError::connection(format!(
+                "invalid JSON response for {method}: {e} truncated: {}",
+                crate::report::escape_for_display(&truncate(&response_body, 500))
+            ))
         })?;
         check_json_depth(&resp_val, 0)?;
         if let Some(err) = resp_val.get("error") {
             let code = err.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
-            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("unknown");
+            let msg = err
+                .get("message")
+                .and_then(|m| m.as_str())
+                .unwrap_or("unknown");
             if method == "server/discover" && code == -32601 {
-                return Err(AppError::connection(format!("server/discover not implemented: {msg}")));
+                return Err(AppError::connection(format!(
+                    "server/discover not implemented: {msg}"
+                )));
             }
-            return Err(AppError::connection(format!("server error for {method} code {code}: {}", crate::report::escape_for_display(msg))));
+            return Err(AppError::connection(format!(
+                "server error for {method} code {code}: {}",
+                crate::report::escape_for_display(msg)
+            )));
         }
         if let Some(resp_id) = resp_val.get("id") {
             if resp_id.as_u64() != Some(id) {
-                return Err(AppError::connection(format!("mismatched id for {method}: expected {id} got {resp_id}")));
+                return Err(AppError::connection(format!(
+                    "mismatched id for {method}: expected {id} got {resp_id}"
+                )));
             }
         }
-        Ok(resp_val.get("result").cloned().unwrap_or(serde_json::Value::Null))
+        Ok(resp_val
+            .get("result")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null))
     }
 }
 
@@ -439,8 +477,14 @@ mod tests {
         let prod = src.split("#[cfg(test)]").next().unwrap_or(&src);
         assert!(prod.contains("ureq::Agent"), "http.rs must use ureq");
         let needle = ["TcpStream", "::", "connect_timeout"].concat();
-        assert!(!prod.contains(&needle), "must not contain raw TcpStream after fix");
-        assert!(prod.contains("rustls") || prod.contains("ureq"), "must mention rustls/ureq choice");
+        assert!(
+            !prod.contains(&needle),
+            "must not contain raw TcpStream after fix"
+        );
+        assert!(
+            prod.contains("rustls") || prod.contains("ureq"),
+            "must mention rustls/ureq choice"
+        );
     }
 
     #[test]

@@ -252,9 +252,16 @@ pub fn scan_snapshot(snapshot: &Snapshot, _strict: bool) -> Result<Vec<Finding>,
         let mut cross = Vec::new();
         stego::check_cross_string_stego(&strings, &mut cross);
         for f in cross {
-            if findings.iter().any(|e| e.location == f.location && e.rule_id == f.rule_id) { continue; }
+            if findings
+                .iter()
+                .any(|e| e.location == f.location && e.rule_id == f.rule_id)
+            {
+                continue;
+            }
             findings.push(f);
-            if findings.len() >= MAX_FINDINGS { break; }
+            if findings.len() >= MAX_FINDINGS {
+                break;
+            }
         }
     }
 
@@ -263,14 +270,24 @@ pub fn scan_snapshot(snapshot: &Snapshot, _strict: bool) -> Result<Vec<Finding>,
 
 fn check_entropy_blob(text: &str, location: &str, out: &mut Vec<Finding>) {
     for token in text.split_whitespace() {
-        let t = token.trim_matches(|c: char| c=='\"'||c=='\''||c==','||c==';');
-        if t.len() < 40 { continue; }
+        let t = token.trim_matches(|c: char| c == '\"' || c == '\'' || c == ',' || c == ';');
+        if t.len() < 40 {
+            continue;
+        }
         if entropy::is_high_entropy_blob(t) {
             out.push(
-                Finding::new("SCAN013", Severity::Medium, "high-entropy blob may be obfuscated payload")
-                    .with_location(location.to_string())
-                    .with_evidence(format!("entropy {:.2}, len {}", entropy::shannon_entropy(t), t.len()))
-                );
+                Finding::new(
+                    "SCAN013",
+                    Severity::Medium,
+                    "high-entropy blob may be obfuscated payload",
+                )
+                .with_location(location.to_string())
+                .with_evidence(format!(
+                    "entropy {:.2}, len {}",
+                    entropy::shannon_entropy(t),
+                    t.len()
+                )),
+            );
             break;
         }
     }

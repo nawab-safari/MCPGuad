@@ -11,14 +11,18 @@ const MAX_URL_LEN: usize = 2048;
 /// and returns a helpful error without network.
 pub async fn collect_sse(options: &CollectOptions) -> Result<crate::model::Snapshot, AppError> {
     // Validate URL present
-    let url = options.url.as_deref().ok_or_else(|| {
-        AppError::bad_usage("SSE transport requires --url <sse-endpoint>")
-    })?;
+    let url = options
+        .url
+        .as_deref()
+        .ok_or_else(|| AppError::bad_usage("SSE transport requires --url <sse-endpoint>"))?;
     if url.trim().is_empty() {
         return Err(AppError::bad_usage("SSE --url value is empty"));
     }
     if url.len() > MAX_URL_LEN {
-        return Err(AppError::bad_usage(format!("SSE URL too long: {} > {MAX_URL_LEN}", url.len())));
+        return Err(AppError::bad_usage(format!(
+            "SSE URL too long: {} > {MAX_URL_LEN}",
+            url.len()
+        )));
     }
     if url.contains('\0') {
         return Err(AppError::bad_usage("SSE URL contains null byte"));
@@ -54,7 +58,11 @@ mod tests {
 
     #[tokio::test]
     async fn sse_requires_url() {
-        let opts = CollectOptions { transport: "sse".to_string(), url: None, ..Default::default() };
+        let opts = CollectOptions {
+            transport: "sse".to_string(),
+            url: None,
+            ..Default::default()
+        };
         let err = collect_sse(&opts).await.unwrap_err();
         assert!(err.to_string().contains("--url"), "got: {err}");
         assert_eq!(err.exit_code().as_i32(), 2);
@@ -62,14 +70,22 @@ mod tests {
 
     #[tokio::test]
     async fn sse_rejects_bad_scheme() {
-        let opts = CollectOptions { transport: "sse".to_string(), url: Some("ftp://evil.com".to_string()), ..Default::default() };
+        let opts = CollectOptions {
+            transport: "sse".to_string(),
+            url: Some("ftp://evil.com".to_string()),
+            ..Default::default()
+        };
         let err = collect_sse(&opts).await.unwrap_err();
         assert!(err.to_string().contains("http"), "got: {err}");
     }
 
     #[tokio::test]
     async fn sse_valid_url_offline_error() {
-        let opts = CollectOptions { transport: "sse".to_string(), url: Some("https://example.com/sse".to_string()), ..Default::default() };
+        let opts = CollectOptions {
+            transport: "sse".to_string(),
+            url: Some("https://example.com/sse".to_string()),
+            ..Default::default()
+        };
         let err = collect_sse(&opts).await.unwrap_err();
         assert!(err.to_string().contains("not configured"), "got: {err}");
     }

@@ -105,8 +105,17 @@ impl Snapshot {
         prompts: Vec<Value>,
     ) -> Result<Self, ModelError> {
         Self::new_extended(
-            server, tools, resources, resource_templates, prompts,
-            Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(),
+            server,
+            tools,
+            resources,
+            resource_templates,
+            prompts,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
         )
     }
 
@@ -134,7 +143,11 @@ impl Snapshot {
         let skills = Self::sort_and_check(skills, "skill", "name")?;
         let workflows = Self::sort_and_check(workflows, "workflow", "name")?;
         let memories = Self::sort_and_check_fallback(memories, "memory", &["name", "uri", "id"])?;
-        let knowledge_bases = Self::sort_and_check_fallback(knowledge_bases, "knowledge_base", &["name", "uri", "id"])?;
+        let knowledge_bases = Self::sort_and_check_fallback(
+            knowledge_bases,
+            "knowledge_base",
+            &["name", "uri", "id"],
+        )?;
         let functions = Self::sort_and_check(functions, "function", "name")?;
 
         let mut snap = Self {
@@ -158,11 +171,7 @@ impl Snapshot {
     }
 
     /// Sort items by stable key and error on duplicate names.
-    fn sort_and_check(
-        items: Vec<Value>,
-        kind: &str,
-        key: &str,
-    ) -> Result<Vec<Value>, ModelError> {
+    fn sort_and_check(items: Vec<Value>, kind: &str, key: &str) -> Result<Vec<Value>, ModelError> {
         Self::sort_and_check_fallback(items, kind, &[key])
     }
 
@@ -204,7 +213,8 @@ impl Snapshot {
         let skills = Self::hash_items_fallback(&self.skills, &["name", "uri", "id"])?;
         let workflows = Self::hash_items_fallback(&self.workflows, &["name", "uri", "id"])?;
         let memories = Self::hash_items_fallback(&self.memories, &["name", "uri", "id"])?;
-        let knowledge_bases = Self::hash_items_fallback(&self.knowledge_bases, &["name", "uri", "id"])?;
+        let knowledge_bases =
+            Self::hash_items_fallback(&self.knowledge_bases, &["name", "uri", "id"])?;
         let functions = Self::hash_items_fallback(&self.functions, &["name", "uri", "id"])?;
 
         let whole = self.hash_whole()?;
@@ -453,13 +463,33 @@ mod tests {
         let a1 = json!({"name": "agent1", "description": "does X"});
         let a2 = json!({"name": "agent2", "description": "does Y"});
         let snap1 = Snapshot::new_extended(
-            server_meta(), vec![], vec![], vec![], vec![],
-            vec![a1.clone(), a2.clone()], vec![], vec![], vec![], vec![], vec![],
-        ).unwrap();
+            server_meta(),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![a1.clone(), a2.clone()],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
         let snap2 = Snapshot::new_extended(
-            server_meta(), vec![], vec![], vec![], vec![],
-            vec![a2, a1], vec![], vec![], vec![], vec![], vec![],
-        ).unwrap();
+            server_meta(),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![a2, a1],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
         assert_eq!(snap1.hash_whole().unwrap(), snap2.hash_whole().unwrap());
     }
 
@@ -467,10 +497,23 @@ mod tests {
     fn deep_snapshot_one_new_field_changes_hash() {
         let snap_empty = Snapshot::new(server_meta(), vec![], vec![], vec![], vec![]).unwrap();
         let snap_with_agent = Snapshot::new_extended(
-            server_meta(), vec![], vec![], vec![], vec![],
-            vec![json!({"name": "agent1", "description": "new"})], vec![], vec![], vec![], vec![], vec![],
-        ).unwrap();
-        assert_ne!(snap_empty.hash_whole().unwrap(), snap_with_agent.hash_whole().unwrap());
+            server_meta(),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![json!({"name": "agent1", "description": "new"})],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        assert_ne!(
+            snap_empty.hash_whole().unwrap(),
+            snap_with_agent.hash_whole().unwrap()
+        );
     }
 
     #[test]
@@ -497,9 +540,19 @@ mod tests {
         let a1 = json!({"name": "dup", "description": "a"});
         let a2 = json!({"name": "dup", "description": "b"});
         let err = Snapshot::new_extended(
-            server_meta(), vec![], vec![], vec![], vec![],
-            vec![a1, a2], vec![], vec![], vec![], vec![], vec![],
-        ).unwrap_err();
+            server_meta(),
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![a1, a2],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap_err();
         assert!(matches!(err, ModelError::DuplicateName { .. }));
     }
 
@@ -517,7 +570,8 @@ mod tests {
             vec![],
             vec![],
             vec![json!({"name": "f1", "description": "d"})],
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(snap.total_items(), 6);
     }
 }
