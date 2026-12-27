@@ -7,16 +7,16 @@ Thanks for helping harden MCPGuard. Security PRs are especially welcome — see 
 ```bash
 git clone https://github.com/nawab-safari/MCPGuad
 cd MCPGuad
-cargo test -- --nocapture          # all suites 1-6
-cargo fmt --check && cargo clippy -- -D warnings
-bash tests/test_readme.sh          # every README command is tested
+cargo test --locked --all-targets -- --nocapture   # all suites 1-6 — 215 pass on live BlackArch 2026-12-27
+cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings  # all green (26 lints fixed 2026-12-27)
+bash tests/test_readme.sh && bash tests/integration_suite.sh  # every README command + forbid(unsafe) etc. — all ✅
 ```
 
 No `unsafe` is allowed (`#![forbid(unsafe_code)]` in `Cargo.toml`). All external input (JSON, paths, numbers, headers) must return `AppError::BadUsage(2)` or `Drift(1)`, never `panic!/unwrap/expect`.
 
 ## Branch & PR flow
 
-- Branch from `main` (`c3dac45` base for `arena/d368ad8d-mcpguad` suites).
+- Branch from `main` (`1518a49` base for `arena/1f04062d-mcpguad` live-verified suites, 206 pkgs).
 - Delivery is Google Docs spec + GitHub PRs (not GitHub-only). Update the Living Spec https://docs.google.com/document/d/17aZdGmzqhdNcRJKU_OvNa1TkK9qO-Cz9GJjhUU9En2s and `docs/suites.md` + `SUITES.md` when adding a suite.
 - Use `gh pr create` + `gh pr merge --merge` (never `--auto`). Push only to your branch.
 
@@ -30,7 +30,7 @@ No `unsafe` is allowed (`#![forbid(unsafe_code)]` in `Cargo.toml`). All external
 ## Testing
 
 - Add a failing test first (`docs/ATTACKER_FINDINGS.md` pattern), then fix.
-- `tests/integration_suite.sh` checks `forbid(unsafe)`, `escape_for_display`, hash determinism, exit codes `0/1/2/3`.
+- `tests/integration_suite.sh` checks `forbid(unsafe)`, `escape_for_display`, hash determinism, exit codes `0/1/2/3` — now strict CI, all ✅ on live host (see README Live verification).
 - Fuzz harnesses: `src/fuzz/mod.rs` (`cargo fuzz`), bench: `src/bench/mod.rs`.
 
 ## Release

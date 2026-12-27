@@ -265,7 +265,9 @@ fn run_protocol(
         "protocolVersion": "2026-07-28",
         "capabilities": {}
     });
-    let server_meta: Option<ServerMeta> = match client.send_request("server/discover", Some(discover_params)) {
+    let server_meta: Option<ServerMeta> = match client
+        .send_request("server/discover", Some(discover_params))
+    {
         Ok(result) => parse_server_info(&result, "2026-07-28")?,
         Err(e)
             if e.to_string().contains("not implemented")

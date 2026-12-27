@@ -102,7 +102,8 @@ pub async fn collect(options: &CollectOptions) -> Result<crate::model::Snapshot,
         "sse" => return sse::collect_sse(options).await,
         "websocket" | "ws" | "wss" => return websocket::collect_websocket(options).await,
         "grpc" => return grpc::collect_grpc(options).await,
-        "aws" | "bedrock" | "aws-bedrock" | "gcp" | "vertex" | "gcp-vertex" | "openai" | "openai-mcp" | "anthropic" | "claude" | "cloud" => {
+        "aws" | "bedrock" | "aws-bedrock" | "gcp" | "vertex" | "gcp-vertex" | "openai"
+        | "openai-mcp" | "anthropic" | "claude" | "cloud" => {
             return cloud::collect_cloud(options).await
         }
         "stdio" => return stdio::collect_stdio(options).await,
@@ -370,10 +371,19 @@ mod tests {
     fn h1_pagination_off_by_one_must_allow_max_pages_cursors() {
         // FAILING TEST for H1: max_pages=2 should allow 2 cursors (3 pages total), old >= blocked on 2nd
         let mut tracker = PaginationTracker::new(2);
-        assert!(tracker.next(Some("a".to_string())).is_ok(), "1st cursor should pass");
-        assert!(tracker.next(Some("b".to_string())).is_ok(), "2nd cursor should pass when max_pages=2 (old >= failed here)");
+        assert!(
+            tracker.next(Some("a".to_string())).is_ok(),
+            "1st cursor should pass"
+        );
+        assert!(
+            tracker.next(Some("b".to_string())).is_ok(),
+            "2nd cursor should pass when max_pages=2 (old >= failed here)"
+        );
         // 3rd should fail
-        assert!(tracker.next(Some("c".to_string())).is_err(), "3rd cursor must exceed limit");
+        assert!(
+            tracker.next(Some("c".to_string())).is_err(),
+            "3rd cursor must exceed limit"
+        );
     }
 
     #[test]

@@ -279,18 +279,30 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
     result.removed_prompts = removed_p;
 
     // Suite2 extended entities (Suite1 FORMAT_VERSION 2)
-    let (aa, ra, _) = diff_items(&a.agents, &b.agents, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_agents = aa; result.removed_agents = ra;
-    let (ask, rsk, _) = diff_items(&a.skills, &b.skills, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_skills = ask; result.removed_skills = rsk;
-    let (aw, rw, _) = diff_items(&a.workflows, &b.workflows, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_workflows = aw; result.removed_workflows = rw;
-    let (am, rm, _) = diff_items(&a.memories, &b.memories, "id").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_memories = am; result.removed_memories = rm;
-    let (ak, rk, _) = diff_items(&a.knowledge_bases, &b.knowledge_bases, "id").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_knowledge_bases = ak; result.removed_knowledge_bases = rk;
-    let (af, rf, _) = diff_items(&a.functions, &b.functions, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
-    result.added_functions = af; result.removed_functions = rf;
+    let (aa, ra, _) =
+        diff_items(&a.agents, &b.agents, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_agents = aa;
+    result.removed_agents = ra;
+    let (ask, rsk, _) =
+        diff_items(&a.skills, &b.skills, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_skills = ask;
+    result.removed_skills = rsk;
+    let (aw, rw, _) =
+        diff_items(&a.workflows, &b.workflows, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_workflows = aw;
+    result.removed_workflows = rw;
+    let (am, rm, _) =
+        diff_items(&a.memories, &b.memories, "id").unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_memories = am;
+    result.removed_memories = rm;
+    let (ak, rk, _) = diff_items(&a.knowledge_bases, &b.knowledge_bases, "id")
+        .unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_knowledge_bases = ak;
+    result.removed_knowledge_bases = rk;
+    let (af, rf, _) =
+        diff_items(&a.functions, &b.functions, "name").unwrap_or_else(|_| (vec![], vec![], vec![]));
+    result.added_functions = af;
+    result.removed_functions = rf;
 
     // Build lookup for detailed per-tool diff
     let a_tools_by_name = map_by_key(&a.tools, "name")?;
@@ -382,13 +394,43 @@ pub fn diff_snapshots(a: &Snapshot, b: &Snapshot) -> Result<DiffResult, AppError
     for (label, added, removed) in [
         ("agents", &result.added_agents, &result.removed_agents),
         ("skills", &result.added_skills, &result.removed_skills),
-        ("workflows", &result.added_workflows, &result.removed_workflows),
+        (
+            "workflows",
+            &result.added_workflows,
+            &result.removed_workflows,
+        ),
         ("memories", &result.added_memories, &result.removed_memories),
-        ("knowledge_bases", &result.added_knowledge_bases, &result.removed_knowledge_bases),
-        ("functions", &result.added_functions, &result.removed_functions),
+        (
+            "knowledge_bases",
+            &result.added_knowledge_bases,
+            &result.removed_knowledge_bases,
+        ),
+        (
+            "functions",
+            &result.added_functions,
+            &result.removed_functions,
+        ),
     ] {
-        if !added.is_empty() { summary.push_str(&format!("added {label}: {}; ", added.iter().map(|s| crate::report::escape_for_display(s)).collect::<Vec<_>>().join(", "))); }
-        if !removed.is_empty() { summary.push_str(&format!("removed {label}: {}; ", removed.iter().map(|s| crate::report::escape_for_display(s)).collect::<Vec<_>>().join(", "))); }
+        if !added.is_empty() {
+            summary.push_str(&format!(
+                "added {label}: {}; ",
+                added
+                    .iter()
+                    .map(|s| crate::report::escape_for_display(s))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if !removed.is_empty() {
+            summary.push_str(&format!(
+                "removed {label}: {}; ",
+                removed
+                    .iter()
+                    .map(|s| crate::report::escape_for_display(s))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
     }
     if summary.is_empty() {
         summary = "definitions changed (hash mismatch)".to_string();

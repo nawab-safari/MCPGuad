@@ -16,10 +16,22 @@ pub fn fuzz_scan(data: &[u8]) {
     let text = String::from_utf8_lossy(data).to_string();
     let snap = crate::model::Snapshot {
         format_version: crate::model::FORMAT_VERSION.to_string(),
-        server: crate::model::ServerMeta { name: "fuzz".to_string(), version: "1".to_string(), instructions: Some(text.clone()), protocol_version: "2026".to_string() },
+        server: crate::model::ServerMeta {
+            name: "fuzz".to_string(),
+            version: "1".to_string(),
+            instructions: Some(text.clone()),
+            protocol_version: "2026".to_string(),
+        },
         tools: vec![serde_json::json!({"name":"t1","description": text.clone()})],
-        resources: vec![], resource_templates: vec![], prompts: vec![],
-        agents: vec![], skills: vec![], workflows: vec![], memories: vec![], knowledge_bases: vec![], functions: vec![],
+        resources: vec![],
+        resource_templates: vec![],
+        prompts: vec![],
+        agents: vec![],
+        skills: vec![],
+        workflows: vec![],
+        memories: vec![],
+        knowledge_bases: vec![],
+        functions: vec![],
         hashes: None,
     };
     // Must never panic, respect MAX_STR_LEN etc
@@ -31,8 +43,25 @@ pub fn fuzz_model_fallback(data: &[u8]) {
     let s = String::from_utf8_lossy(data).to_string();
     // Model new_extended must handle arbitrary strings as fallback keys without panic
     let tool = serde_json::json!({"tool-description": s.clone(), "uri": s.clone()});
-    let server = crate::model::ServerMeta { name: "fuzz".to_string(), version: "1".to_string(), instructions: None, protocol_version: "2026".to_string() };
-    let _ = crate::model::Snapshot::new_extended(server, vec![tool], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let server = crate::model::ServerMeta {
+        name: "fuzz".to_string(),
+        version: "1".to_string(),
+        instructions: None,
+        protocol_version: "2026".to_string(),
+    };
+    let _ = crate::model::Snapshot::new_extended(
+        server,
+        vec![tool],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    );
 }
 
 #[cfg(test)]

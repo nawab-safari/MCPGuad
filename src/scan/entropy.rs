@@ -3,10 +3,14 @@ use std::collections::HashMap;
 
 /// Shannon entropy bits per character.
 pub fn shannon_entropy(s: &str) -> f64 {
-    if s.is_empty() { return 0.0; }
+    if s.is_empty() {
+        return 0.0;
+    }
     let mut counts: HashMap<char, usize> = HashMap::new();
     let len = s.chars().count() as f64;
-    for ch in s.chars() { *counts.entry(ch).or_insert(0) += 1; }
+    for ch in s.chars() {
+        *counts.entry(ch).or_insert(0) += 1;
+    }
     let mut ent = 0.0;
     for &c in counts.values() {
         let p = c as f64 / len;
@@ -18,14 +22,23 @@ pub fn shannon_entropy(s: &str) -> f64 {
 /// Is this token high-entropy (obfuscated/compressed)?
 /// Offline heuristic: entropy > 4.5 + base64 alphabet dominance
 pub fn is_high_entropy_blob(token: &str) -> bool {
-    if token.len() < 40 { return false; }
+    if token.len() < 40 {
+        return false;
+    }
     // Require not just repeated char
     let unique: std::collections::HashSet<char> = token.chars().collect();
-    if unique.len() < 12 { return false; }
+    if unique.len() < 12 {
+        return false;
+    }
     let ent = shannon_entropy(token);
-    if ent < 4.5 { return false; }
+    if ent < 4.5 {
+        return false;
+    }
     // base64-ish char distribution?
-    let b64_chars = token.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/' || *c == '=').count();
+    let b64_chars = token
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/' || *c == '=')
+        .count();
     let ratio = b64_chars as f64 / token.len() as f64;
     ratio > 0.85 || ent > 5.0
 }
@@ -34,7 +47,9 @@ pub fn is_high_entropy_blob(token: &str) -> bool {
 mod tests {
     use super::*;
     #[test]
-    fn entropy_low_for_repeat() { assert!(shannon_entropy("aaaaaaaaaaaaaaaa") < 1.0); }
+    fn entropy_low_for_repeat() {
+        assert!(shannon_entropy("aaaaaaaaaaaaaaaa") < 1.0);
+    }
     #[test]
     fn entropy_high_for_random() {
         let s = "aB3dEfGhIjKlMnOpQrStUvWxYz0123456789+/=";

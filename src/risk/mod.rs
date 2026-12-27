@@ -542,8 +542,10 @@ fn contains_keyword_token(haystack: &str, keyword: &str) -> bool {
             }
             // Also allow underscore/hyphen boundaries which are not alnum? Actually '_' is not alnum? But we treat '_' as separator, so before '_' would be not alnum - already covered.
             // Check explicit separators
-            let before_ok = before.is_none() || matches!(before, Some('_') | Some('-') | Some('.') | None);
-            let after_ok = after.is_none() || matches!(after, Some('_') | Some('-') | Some('.') | None);
+            let before_ok =
+                before.is_none() || matches!(before, Some('_') | Some('-') | Some('.') | None);
+            let after_ok =
+                after.is_none() || matches!(after, Some('_') | Some('-') | Some('.') | None);
             if before_ok || after_ok {
                 // Need both? For short, require at least one boundary to be non-alnum
                 if !before_is_alnum || !after_is_alnum {
@@ -1138,15 +1140,29 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
             })
             .collect();
         // Overall attack ids
-        let overall_caps: BTreeSet<Capability> = risk.tools.iter().flat_map(|t| t.tags.iter().map(|c| c.capability)).collect();
+        let overall_caps: BTreeSet<Capability> = risk
+            .tools
+            .iter()
+            .flat_map(|t| t.tags.iter().map(|c| c.capability))
+            .collect();
         let mut overall_attack = Vec::new();
-        for cap in overall_caps { for atk in attack::attack_for_capability(cap) { if !overall_attack.contains(&atk.id) { overall_attack.push(atk.id.clone()); } } }
+        for cap in overall_caps {
+            for atk in attack::attack_for_capability(cap) {
+                if !overall_attack.contains(&atk.id) {
+                    overall_attack.push(atk.id.clone());
+                }
+            }
+        }
         // Graph
         let call_graph = graph::build_call_graph(&risk.tools);
         let propagated = graph::propagate_risk(&risk.tools, &call_graph);
         // History sparkline
         let history = history::read_history_tail(20);
-        let spark = if history.is_empty() { String::new() } else { history::sparkline(&history.iter().map(|e| e.score).collect::<Vec<_>>()) };
+        let spark = if history.is_empty() {
+            String::new()
+        } else {
+            history::sparkline(&history.iter().map(|e| e.score).collect::<Vec<_>>())
+        };
         let out = serde_json::json!({
             "server": risk.server_name,
             "overall_level": risk.overall_level.to_string(),
@@ -1220,8 +1236,22 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
             }
             // ATT&CK per tool
             let mut att_ids: Vec<String> = Vec::new();
-            for tag in &tool.tags { for atk in attack::attack_for_capability(tag.capability) { let s = format!("{} {}", atk.id, atk.name); if !att_ids.contains(&s) { att_ids.push(s); } } }
-            for dc in &tool.dangerous_combinations { for atk in attack::attack_for_combo(dc) { let s = format!("{} {}", atk.id, atk.name); if !att_ids.contains(&s) { att_ids.push(s); } } }
+            for tag in &tool.tags {
+                for atk in attack::attack_for_capability(tag.capability) {
+                    let s = format!("{} {}", atk.id, atk.name);
+                    if !att_ids.contains(&s) {
+                        att_ids.push(s);
+                    }
+                }
+            }
+            for dc in &tool.dangerous_combinations {
+                for atk in attack::attack_for_combo(dc) {
+                    let s = format!("{} {}", atk.id, atk.name);
+                    if !att_ids.contains(&s) {
+                        att_ids.push(s);
+                    }
+                }
+            }
             if !att_ids.is_empty() {
                 out.push_str(&format!("    ATT&CK: {}\n", att_ids.join(", ")));
             }
@@ -1231,10 +1261,20 @@ pub fn format_server_risk(risk: &ServerRisk, format: &str) -> String {
         if !cg.is_empty() {
             out.push_str("  Call graph:\n");
             for (caller, callees) in &cg {
-                out.push_str(&format!("    {} -> {}\n", crate::report::escape_for_display(caller), callees.join(", ")));
+                out.push_str(&format!(
+                    "    {} -> {}\n",
+                    crate::report::escape_for_display(caller),
+                    callees.join(", ")
+                ));
             }
             let prop = graph::propagate_risk(&risk.tools, &graph::build_call_graph(&risk.tools));
-            out.push_str(&format!("  Propagated scores: {}\n", prop.iter().map(|(k,v)| format!("{}:{}", k, v)).collect::<Vec<_>>().join(", ")));
+            out.push_str(&format!(
+                "  Propagated scores: {}\n",
+                prop.iter()
+                    .map(|(k, v)| format!("{}:{}", k, v))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
         let hist = history::read_history_tail(20);
         if !hist.is_empty() {

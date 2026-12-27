@@ -474,21 +474,29 @@ async fn handle_verify(
     let lockfile = Lockfile::load(lock_path)?;
     // C1 FIX: separate server_id (lockfile key) from target file path.
     let (server_id, target_file) = if let Some(t) = args.target.clone() {
-        if t.is_empty() { return Err(AppError::bad_usage("--target cannot be empty")); }
+        if t.is_empty() {
+            return Err(AppError::bad_usage("--target cannot be empty"));
+        }
         validate_input_path(&t)?;
         let sid = if lockfile.servers.len() == 1 {
             lockfile.servers.keys().next().cloned().unwrap()
         } else {
             t.clone()
         };
-        let is_file = std::path::Path::new(t.as_str()).exists() && !lockfile.servers.contains_key(t.as_str());
+        let is_file =
+            std::path::Path::new(t.as_str()).exists() && !lockfile.servers.contains_key(t.as_str());
         if is_file {
             (sid, Some(t))
         } else {
             (t.clone(), None)
         }
     } else {
-        let sid = lockfile.servers.keys().next().cloned().ok_or_else(|| AppError::drift("lockfile has no servers"))?;
+        let sid = lockfile
+            .servers
+            .keys()
+            .next()
+            .cloned()
+            .ok_or_else(|| AppError::drift("lockfile has no servers"))?;
         (sid, None)
     };
     let locked = lockfile.get(&server_id)?;
@@ -507,7 +515,9 @@ async fn handle_verify(
             )));
         }
     } else {
-        return Err(AppError::bad_usage("verify requires --target <snapshot.json> for single-server lockfile (fail-closed)"));
+        return Err(AppError::bad_usage(
+            "verify requires --target <snapshot.json> for single-server lockfile (fail-closed)",
+        ));
     };
     if Lockfile::diff_snapshots(&locked.snapshot, &current_snapshot) {
         let locked_hash = locked.whole_hash.clone();
@@ -751,20 +761,39 @@ mod tests {
         let lock_path = dir.path().join("mcp.lock");
         let snap_path = dir.path().join("snapshot.json");
         // Create lockfile with server "srv"
-        let snap = Snapshot::new(ServerMeta{ name: "srv".to_string(), version: "1".to_string(), instructions: None, protocol_version: "2026".to_string()}, vec![json!({"name":"t1","description":"d"})], vec![], vec![], vec![]).unwrap();
+        let snap = Snapshot::new(
+            ServerMeta {
+                name: "srv".to_string(),
+                version: "1".to_string(),
+                instructions: None,
+                protocol_version: "2026".to_string(),
+            },
+            vec![json!({"name":"t1","description":"d"})],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
         let mut lf = Lockfile::new();
-        lf.upsert("srv".to_string(), None, None, snap.clone()).unwrap();
+        lf.upsert("srv".to_string(), None, None, snap.clone())
+            .unwrap();
         lf.save_atomic(&lock_path).unwrap();
         // Save snapshot file as "snapshot.json" (different name than server)
         let bytes = snap.to_canonical_bytes().unwrap();
         std::fs::write(&snap_path, bytes).unwrap();
         // Old buggy logic: server_id = args.target.clone() => "snapshot.json" => get fails
         let buggy_server_id = snap_path.display().to_string();
-        assert!(lf.get(&buggy_server_id).is_err(), "buggy path-as-id should fail (demonstrates bug)");
+        assert!(
+            lf.get(&buggy_server_id).is_err(),
+            "buggy path-as-id should fail (demonstrates bug)"
+        );
         // Fixed logic: server_id = lockfile.servers.keys().next() => "srv"
         let fixed_server_id = lf.servers.keys().next().unwrap().clone();
         assert_eq!(fixed_server_id, "srv");
-        assert!(lf.get(&fixed_server_id).is_ok(), "fixed logic must find server");
+        assert!(
+            lf.get(&fixed_server_id).is_ok(),
+            "fixed logic must find server"
+        );
     }
 
     #[test]

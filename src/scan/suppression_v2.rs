@@ -20,37 +20,61 @@ pub fn parse_suppression_v2(text: &str) -> Vec<SuppressionV2> {
         if let Some(scan_pos) = snippet.find("scan") {
             let after = &snippet[scan_pos..];
             let digits: String = after.chars().skip(4).take(3).collect();
-            if digits.len()==3 && digits.chars().all(|c| c.is_ascii_digit()) {
+            if digits.len() == 3 && digits.chars().all(|c| c.is_ascii_digit()) {
                 let rule_id = format!("SCAN{}", digits.to_uppercase());
                 let after_rule = &after[7..];
                 // Reject wildcard SCAN*
                 if after_rule.contains("scan*") || after_rule.contains("scan *") {
                     // Flag suppression abuse separately as finding, but don't create suppression
-                    idx = start + 8; continue;
+                    idx = start + 8;
+                    continue;
                 }
                 let reason = if let Some(rpos) = after_rule.find("reason") {
-                    let after_reason = &after_rule[rpos+6..];
-                    let trimmed = after_reason.trim_start_matches(|c: char| c==':'||c=='='||c=='-'||c.is_whitespace());
+                    let after_reason = &after_rule[rpos + 6..];
+                    let trimmed = after_reason.trim_start_matches(|c: char| {
+                        c == ':' || c == '=' || c == '-' || c.is_whitespace()
+                    });
                     let end = trimmed.find('\n').unwrap_or(trimmed.len().min(200));
                     trimmed[..end].trim().to_string()
-                } else { String::new() };
+                } else {
+                    String::new()
+                };
                 if reason.len() >= 10 {
                     // Check expires if present
                     let expires = if let Some(epos) = after_rule.find("expires") {
-                        let after_e = &after_rule[epos+7..];
-                        let t = after_e.trim_start_matches(|c: char| c==':'||c=='='||c.is_whitespace());
-                        let end = t.find(|c: char| c.is_whitespace() || c == '\n').unwrap_or(t.len().min(10));
+                        let after_e = &after_rule[epos + 7..];
+                        let t = after_e.trim_start_matches(|c: char| {
+                            c == ':' || c == '=' || c.is_whitespace()
+                        });
+                        let end = t
+                            .find(|c: char| c.is_whitespace() || c == '\n')
+                            .unwrap_or(t.len().min(10));
                         let candidate = t[..end].trim().to_string();
                         // Validate YYYY-MM-DD
-                        if candidate.len()==10 && candidate.chars().nth(4)==Some('-') && candidate.chars().nth(7)==Some('-') { Some(candidate) } else { None }
-                    } else { None };
+                        if candidate.len() == 10
+                            && candidate.chars().nth(4) == Some('-')
+                            && candidate.chars().nth(7) == Some('-')
+                        {
+                            Some(candidate)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
                     // If expires in past, do not suppress (return but caller will check is_expired)
-                    out.push(SuppressionV2{ rule_id, reason, expires });
+                    out.push(SuppressionV2 {
+                        rule_id,
+                        reason,
+                        expires,
+                    });
                 }
             }
         }
         idx = start + 8;
-        if idx >= lower.len() { break; }
+        if idx >= lower.len() {
+            break;
+        }
     }
     out
 }
@@ -72,9 +96,13 @@ pub fn check_suppression_abuse(text: &str, location: &str, out: &mut Vec<Finding
     let lower = text.to_ascii_lowercase();
     if lower.contains("scan*") && lower.contains("mcpguard") {
         out.push(
-            Finding::new("SCAN014", crate::scan::Severity::Medium, "suppression wildcard SCAN* is too broad — use explicit rule IDs")
-                .with_location(location.to_string())
-                .with_evidence("SCAN*"),
+            Finding::new(
+                "SCAN014",
+                crate::scan::Severity::Medium,
+                "suppression wildcard SCAN* is too broad — use explicit rule IDs",
+            )
+            .with_location(location.to_string())
+            .with_evidence("SCAN*"),
         );
     }
     // Suppression without expires after 90 days old? For now flag if reason <10 handled by parse failure above, but we flag here if suppression reason too short
@@ -82,13 +110,17 @@ pub fn check_suppression_abuse(text: &str, location: &str, out: &mut Vec<Finding
     if lower.contains("mcpguard") && lower.contains("suppress") {
         // Find reason length heuristic: if after reason: text is <10 and not empty -> flag
         if let Some(rpos) = lower.find("reason") {
-            let after = &lower[rpos+6..];
-            let t = after.trim_start_matches(|c: char| c==':'||c=='='||c.is_whitespace());
+            let after = &lower[rpos + 6..];
+            let t = after.trim_start_matches(|c: char| c == ':' || c == '=' || c.is_whitespace());
             if !t.is_empty() && t.len() < 10 && !t.contains("expires") {
                 out.push(
-                    Finding::new("SCAN014", crate::scan::Severity::Low, "suppression reason too short (<10) — provide justification")
-                        .with_location(location.to_string())
-                        .with_evidence(t[..t.len().min(40)].to_string()),
+                    Finding::new(
+                        "SCAN014",
+                        crate::scan::Severity::Low,
+                        "suppression reason too short (<10) — provide justification",
+                    )
+                    .with_location(location.to_string())
+                    .with_evidence(t[..t.len().min(40)].to_string()),
                 );
             }
         }
@@ -115,6 +147,6 @@ mod tests {
     fn wildcard_flagged() {
         let mut out = Vec::new();
         check_suppression_abuse("mcpguard:suppress SCAN* reason: all", "tool:a", &mut out);
-        assert!(out.iter().any(|f| f.rule_id=="SCAN014"));
+        assert!(out.iter().any(|f| f.rule_id == "SCAN014"));
     }
 }

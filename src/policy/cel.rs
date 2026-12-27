@@ -42,15 +42,24 @@ pub fn validate_cel(expr: &str) -> Result<(), AppError> {
     // Basic balanced parens check
     let mut depth = 0i32;
     for ch in expr.chars() {
-        if ch == '(' { depth += 1; }
-        if ch == ')' { depth -= 1; if depth < 0 { return Err(AppError::bad_usage("CEL: unmatched ')'")); } }
+        if ch == '(' {
+            depth += 1;
+        }
+        if ch == ')' {
+            depth -= 1;
+            if depth < 0 {
+                return Err(AppError::bad_usage("CEL: unmatched ')'"));
+            }
+        }
     }
     if depth != 0 {
         return Err(AppError::bad_usage("CEL: unmatched '('"));
     }
     // Check for obviously dangerous patterns (injection)
     if expr.contains("__") || expr.contains("import ") {
-        return Err(AppError::bad_usage("CEL: expression contains forbidden pattern"));
+        return Err(AppError::bad_usage(
+            "CEL: expression contains forbidden pattern",
+        ));
     }
     Ok(())
 }
@@ -66,31 +75,38 @@ pub fn eval_cel(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
     // Handle OR (lowest precedence)
     if let Some(idx) = find_operator_outside_parens(trimmed, "||") {
         let left = trimmed[..idx].trim();
-        let right = trimmed[idx+2..].trim();
+        let right = trimmed[idx + 2..].trim();
         let l = eval_cel(left, ctx)?;
         let r = eval_cel(right, ctx)?;
         return Ok(l || r);
     }
     if let Some(idx) = find_operator_outside_parens(trimmed, "&&") {
         let left = trimmed[..idx].trim();
-        let right = trimmed[idx+2..].trim();
+        let right = trimmed[idx + 2..].trim();
         let l = eval_cel(left, ctx)?;
         let r = eval_cel(right, ctx)?;
         return Ok(l && r);
     }
     // NOT
     if trimmed.starts_with('!') {
-        let inner = trimmed[1..].trim().trim_start_matches('(').trim_end_matches(')').trim();
+        let inner = trimmed[1..]
+            .trim()
+            .trim_start_matches('(')
+            .trim_end_matches(')')
+            .trim();
         // Handle !(a) correctly
         if trimmed.starts_with("!(") && trimmed.ends_with(')') {
-            let inner2 = &trimmed[2..trimmed.len()-1];
+            let inner2 = &trimmed[2..trimmed.len() - 1];
             return Ok(!eval_cel(inner2, ctx)?);
         }
         return Ok(!eval_cel(inner, ctx)?);
     }
     // Parentheses
-    if trimmed.starts_with('(') && trimmed.ends_with(')') && is_balanced(&trimmed[1..trimmed.len()-1]) {
-        return eval_cel(&trimmed[1..trimmed.len()-1], ctx);
+    if trimmed.starts_with('(')
+        && trimmed.ends_with(')')
+        && is_balanced(&trimmed[1..trimmed.len() - 1])
+    {
+        return eval_cel(&trimmed[1..trimmed.len() - 1], ctx);
     }
     // contains / in
     if trimmed.contains(".contains(") {
@@ -103,7 +119,7 @@ pub fn eval_cel(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
     for op in &["==", "!=", ">=", "<=", ">", "<"] {
         if let Some(idx) = find_operator_outside_parens(trimmed, op) {
             let left = trimmed[..idx].trim();
-            let right = trimmed[idx+op.len()..].trim();
+            let right = trimmed[idx + op.len()..].trim();
             return eval_comparison(left, op, right, ctx);
         }
     }
@@ -115,9 +131,16 @@ pub fn eval_cel(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
         return Ok(*n != 0.0);
     }
     // Literal booleans
-    if trimmed.eq_ignore_ascii_case("true") { return Ok(true); }
-    if trimmed.eq_ignore_ascii_case("false") { return Ok(false); }
-    Err(AppError::bad_usage(format!("CEL: cannot evaluate '{}'", crate::report::escape_for_display(trimmed))))
+    if trimmed.eq_ignore_ascii_case("true") {
+        return Ok(true);
+    }
+    if trimmed.eq_ignore_ascii_case("false") {
+        return Ok(false);
+    }
+    Err(AppError::bad_usage(format!(
+        "CEL: cannot evaluate '{}'",
+        crate::report::escape_for_display(trimmed)
+    )))
 }
 
 fn find_operator_outside_parens(s: &str, op: &str) -> Option<usize> {
@@ -128,12 +151,19 @@ fn find_operator_outside_parens(s: &str, op: &str) -> Option<usize> {
     let op_bytes = op.as_bytes();
     for i in 0..bytes.len() {
         let ch = bytes[i] as char;
-        if ch == '\'' && !in_double { in_single = !in_single; }
-        else if ch == '"' && !in_single { in_double = !in_double; }
-        else if !in_single && !in_double {
-            if ch == '(' { depth += 1; }
-            else if ch == ')' { depth -= 1; }
-            else if depth == 0 && i + op_bytes.len() <= bytes.len() && &bytes[i..i+op_bytes.len()] == op_bytes {
+        if ch == '\'' && !in_double {
+            in_single = !in_single;
+        } else if ch == '"' && !in_single {
+            in_double = !in_double;
+        } else if !in_single && !in_double {
+            if ch == '(' {
+                depth += 1;
+            } else if ch == ')' {
+                depth -= 1;
+            } else if depth == 0
+                && i + op_bytes.len() <= bytes.len()
+                && &bytes[i..i + op_bytes.len()] == op_bytes
+            {
                 // Ensure not part of larger op (e.g., "==" vs "=")
                 return Some(i);
             }
@@ -144,32 +174,60 @@ fn find_operator_outside_parens(s: &str, op: &str) -> Option<usize> {
 
 fn is_balanced(s: &str) -> bool {
     let mut d = 0;
-    for c in s.chars() { if c == '(' { d+=1; } else if c == ')' { d-=1; if d<0 { return false; } } }
-    d==0
+    for c in s.chars() {
+        if c == '(' {
+            d += 1;
+        } else if c == ')' {
+            d -= 1;
+            if d < 0 {
+                return false;
+            }
+        }
+    }
+    d == 0
 }
 
 fn eval_contains(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
     // pattern: `a.contains('b')` or `a.contains("b")`
     let parts: Vec<&str> = expr.splitn(2, ".contains(").collect();
-    if parts.len() != 2 { return Err(AppError::bad_usage(format!("CEL contains parse: {}", crate::report::escape_for_display(expr)))); }
+    if parts.len() != 2 {
+        return Err(AppError::bad_usage(format!(
+            "CEL contains parse: {}",
+            crate::report::escape_for_display(expr)
+        )));
+    }
     let left = parts[0].trim();
     let right_raw = parts[1].trim().trim_end_matches(')').trim();
     let needle = right_raw.trim_matches('\'').trim_matches('"').to_string();
     // Resolve left as var
-    let haystack = if let Some(v) = ctx.vars.get(left) { v.clone() } else if let Some(list) = ctx.lists.get(left) { list.join(",") } else { left.to_string() };
+    let haystack = if let Some(v) = ctx.vars.get(left) {
+        v.clone()
+    } else if let Some(list) = ctx.lists.get(left) {
+        list.join(",")
+    } else {
+        left.to_string()
+    };
     Ok(haystack.contains(&needle))
 }
 
 fn eval_in(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
     // pattern: `'a' in b` or `x in ['a','b']`
     let parts: Vec<&str> = expr.splitn(2, " in ").collect();
-    if parts.len() != 2 { return Err(AppError::bad_usage(format!("CEL in parse: {}", crate::report::escape_for_display(expr)))); }
+    if parts.len() != 2 {
+        return Err(AppError::bad_usage(format!(
+            "CEL in parse: {}",
+            crate::report::escape_for_display(expr)
+        )));
+    }
     let left = parts[0].trim().trim_matches('\'').trim_matches('"');
     let right = parts[1].trim();
     // Right could be a list literal or a ctx list
     if right.starts_with('[') && right.ends_with(']') {
-        let inner = &right[1..right.len()-1];
-        let items: Vec<String> = inner.split(',').map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string()).collect();
+        let inner = &right[1..right.len() - 1];
+        let items: Vec<String> = inner
+            .split(',')
+            .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string())
+            .collect();
         return Ok(items.iter().any(|x| x == left));
     }
     if let Some(list) = ctx.lists.get(right) {
@@ -178,7 +236,10 @@ fn eval_in(expr: &str, ctx: &EvalContext) -> Result<bool, AppError> {
     if let Some(var) = ctx.vars.get(right) {
         return Ok(var.split(',').any(|x| x.trim() == left));
     }
-    Err(AppError::bad_usage(format!("CEL in: right not a list '{}'", crate::report::escape_for_display(right))))
+    Err(AppError::bad_usage(format!(
+        "CEL in: right not a list '{}'",
+        crate::report::escape_for_display(right)
+    )))
 }
 
 fn eval_comparison(left: &str, op: &str, right: &str, ctx: &EvalContext) -> Result<bool, AppError> {
@@ -212,9 +273,19 @@ fn eval_comparison(left: &str, op: &str, right: &str, ctx: &EvalContext) -> Resu
 
 fn resolve_number(token: &str, ctx: &EvalContext) -> Option<f64> {
     let t = token.trim().trim_matches('\'').trim_matches('"');
-    if let Ok(n) = t.parse::<f64>() { return Some(n); }
-    if let Some(n) = ctx.numbers.get(token.trim()) { return Some(*n); }
-    if let Some(v) = ctx.vars.get(token.trim()).and_then(|s| s.parse::<f64>().ok()) { return Some(v); }
+    if let Ok(n) = t.parse::<f64>() {
+        return Some(n);
+    }
+    if let Some(n) = ctx.numbers.get(token.trim()) {
+        return Some(*n);
+    }
+    if let Some(v) = ctx
+        .vars
+        .get(token.trim())
+        .and_then(|s| s.parse::<f64>().ok())
+    {
+        return Some(v);
+    }
     None
 }
 
@@ -222,10 +293,14 @@ fn resolve_string(token: &str, ctx: &EvalContext) -> String {
     let t = token.trim();
     // Strip quotes
     if (t.starts_with('\'') && t.ends_with('\'')) || (t.starts_with('"') && t.ends_with('"')) {
-        return t[1..t.len()-1].to_string();
+        return t[1..t.len() - 1].to_string();
     }
-    if let Some(v) = ctx.vars.get(t) { return v.clone(); }
-    if let Some(n) = ctx.numbers.get(t) { return n.to_string(); }
+    if let Some(v) = ctx.vars.get(t) {
+        return v.clone();
+    }
+    if let Some(n) = ctx.numbers.get(t) {
+        return n.to_string();
+    }
     t.to_string()
 }
 
@@ -273,7 +348,9 @@ mod tests {
     }
     #[test]
     fn cel_and_or() {
-        let ctx = EvalContext::default().with_var("a", "true").with_var("b", "false");
+        let ctx = EvalContext::default()
+            .with_var("a", "true")
+            .with_var("b", "false");
         assert!(!eval_cel("a == 'true' && b == 'true'", &ctx).unwrap());
         assert!(eval_cel("a == 'true' || b == 'true'", &ctx).unwrap());
     }

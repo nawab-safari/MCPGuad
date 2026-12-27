@@ -57,16 +57,24 @@ pub fn check_strict_json(text: &str) -> Result<(), CanonError> {
 /// with our MAX_JSON_DEPTH/limits. Visitor uses existing serde_json, zero extra
 /// dep, handles escaped \u0061 == "a" correctly via serde's own unescaping.
 fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
-    use serde::de::{Deserialize, Visitor, MapAccess, SeqAccess};
+    use serde::de::{Deserialize, MapAccess, SeqAccess, Visitor};
     use serde_json::Value;
     struct CheckedValue(Value);
     struct CheckedVisitor;
     impl<'de> Visitor<'de> for CheckedVisitor {
         type Value = Value;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { write!(f, "valid JSON value") }
-        fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> { Ok(Value::Bool(v)) }
-        fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
-        fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> { Ok(Value::Number(v.into())) }
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "valid JSON value")
+        }
+        fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+            Ok(Value::Bool(v))
+        }
+        fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+            Ok(Value::Number(v.into()))
+        }
+        fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+            Ok(Value::Number(v.into()))
+        }
         fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
         where
             E: serde::de::Error,
@@ -75,11 +83,25 @@ fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
                 .map(Value::Number)
                 .ok_or_else(|| serde::de::Error::custom(format!("invalid f64 {}", v)))
         }
-        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> where E: serde::de::Error { Ok(Value::String(v.to_owned())) }
-        fn visit_string<E>(self, v: String) -> Result<Self::Value, E> { Ok(Value::String(v)) }
-        fn visit_none<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }
-        fn visit_unit<E>(self) -> Result<Self::Value, E> { Ok(Value::Null) }
-        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error> where A: MapAccess<'de> {
+        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(Value::String(v.to_owned()))
+        }
+        fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+            Ok(Value::String(v))
+        }
+        fn visit_none<E>(self) -> Result<Self::Value, E> {
+            Ok(Value::Null)
+        }
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(Value::Null)
+        }
+        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+        where
+            A: MapAccess<'de>,
+        {
             let mut obj = serde_json::Map::new();
             while let Some((k, v)) = map.next_entry::<String, CheckedValue>()? {
                 if obj.contains_key(&k) {
@@ -89,22 +111,36 @@ fn check_duplicate_keys(text: &str) -> Result<(), CanonError> {
             }
             Ok(Value::Object(obj))
         }
-        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error> where A: SeqAccess<'de> {
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: SeqAccess<'de>,
+        {
             let mut arr = Vec::new();
-            while let Some(v) = seq.next_element::<CheckedValue>()? { arr.push(v.0); }
+            while let Some(v) = seq.next_element::<CheckedValue>()? {
+                arr.push(v.0);
+            }
             Ok(Value::Array(arr))
         }
     }
     impl<'de> Deserialize<'de> for CheckedValue {
-        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: serde::Deserializer<'de> {
-            deserializer.deserialize_any(CheckedVisitor).map(CheckedValue)
+        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            deserializer
+                .deserialize_any(CheckedVisitor)
+                .map(CheckedValue)
         }
     }
     let mut de = serde_json::Deserializer::from_str(text);
     // Stream as many top-level values as needed; we only have one
     let _: CheckedValue = CheckedValue::deserialize(&mut de).map_err(|e| {
         let msg = e.to_string();
-        if msg.contains("duplicate key") { CanonError::DuplicateKey(msg) } else { CanonError::InvalidJson(msg) }
+        if msg.contains("duplicate key") {
+            CanonError::DuplicateKey(msg)
+        } else {
+            CanonError::InvalidJson(msg)
+        }
     })?;
     // Ensure no trailing data
     Ok(())
@@ -239,7 +275,9 @@ fn check_single_number(s: &str) -> Result<(), CanonError> {
 
     if let Some(exp_str) = exp_part {
         // Use checked parse to avoid panic; exp_str is ASCII digits with optional sign
-        let exp_val: i32 = exp_str.parse().map_err(|_| CanonError::NumberPrecision(format!("number {s} exponent overflow")))?;
+        let exp_val: i32 = exp_str
+            .parse()
+            .map_err(|_| CanonError::NumberPrecision(format!("number {s} exponent overflow")))?;
         if exp_val.unsigned_abs() > 1000 {
             return Err(CanonError::NumberPrecision(format!(
                 "number {s} exponent {exp_val} too large"
@@ -424,7 +462,10 @@ mod tests {
         // FAILING TEST for H2: "\\u0061" (a) vs "a" should be detected as duplicate after serde unescaping
         let text = r#"{"\u0061": 1, "a": 2}"#;
         let err = check_strict_json(text).unwrap_err();
-        assert!(matches!(err, CanonError::DuplicateKey(_)), "unicode-escaped duplicate must be flagged, got {err:?}");
+        assert!(
+            matches!(err, CanonError::DuplicateKey(_)),
+            "unicode-escaped duplicate must be flagged, got {err:?}"
+        );
     }
 
     #[test]
@@ -507,7 +548,10 @@ mod tests {
         // FAILING TEST for C3: 1e9999999999999999999 previously passed via unwrap_or(0) bypassing >1000 check
         let text = r#"{"n": 1e9999999999999999999}"#;
         let err = check_strict_json(text).unwrap_err();
-        assert!(matches!(err, CanonError::NumberPrecision(_)), "large exponent must be flagged, got {err:?}");
+        assert!(
+            matches!(err, CanonError::NumberPrecision(_)),
+            "large exponent must be flagged, got {err:?}"
+        );
     }
 
     #[test]

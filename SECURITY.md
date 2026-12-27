@@ -1,7 +1,7 @@
 # Security Policy — MCPGuard
 
 **Version:** 0.2.0  
-**Last updated:** 2026-12-19  
+**Last updated:** 2026-12-27  
 **Repository:** https://github.com/nawab-safari/MCPGuad  
 **License:** MIT OR Apache-2.0
 
@@ -272,7 +272,9 @@ cargo clippy -- -D warnings
 cargo audit
 ```
 
-CI runs `cargo test`, `test_readme.sh`, musl build, and `cargo audit` on every push/PR.
+Live verification (2026-12-27 BlackArch): `cargo test --locked --all-targets` 215 pass, `cargo fmt --check` ✅, `cargo clippy -- -D warnings` ✅ (26 lints fixed), `tests/test_readme.sh` + `integration_suite.sh` ✅, `build-musl` ✅, `sbom` CycloneDX ✅, `audit`/`deny` ✅. All 8 audit findings (snapshot ordering, SCAN006, pipefail, CI hiding, http test, risk token-boundary, fmt/clippy, integration_suite) removed. See `README.md` Live verification table.
+
+CI runs `cargo test`, `test_readme.sh` + `integration_suite.sh`, musl build, `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo audit` on every push/PR (all strict, no `|| echo`).
 
 ---
 

@@ -86,22 +86,36 @@ impl PolicyEngine {
 pub struct PolicyRule {
     pub id: String,
     pub engine: PolicyEngine,
-    pub expr: String,              // CEL expression or Rego block
+    pub expr: String, // CEL expression or Rego block
     pub severity: crate::scan::Severity,
     pub message: String,
     pub fix: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RbacRole { Reviewer, Admin }
+pub enum RbacRole {
+    Reviewer,
+    Admin,
+}
 
 impl RbacRole {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, String> {
-        match s.to_ascii_lowercase().as_str() { "reviewer" => Ok(Self::Reviewer), "admin" => Ok(Self::Admin), _ => Err(format!("invalid role '{s}': expected reviewer|admin")) }
+        match s.to_ascii_lowercase().as_str() {
+            "reviewer" => Ok(Self::Reviewer),
+            "admin" => Ok(Self::Admin),
+            _ => Err(format!("invalid role '{s}': expected reviewer|admin")),
+        }
     }
-    pub fn as_str(&self) -> &'static str { match self { Self::Reviewer => "reviewer", Self::Admin => "admin" } }
-    pub fn can_lock(&self) -> bool { matches!(self, Self::Admin) }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Reviewer => "reviewer",
+            Self::Admin => "admin",
+        }
+    }
+    pub fn can_lock(&self) -> bool {
+        matches!(self, Self::Admin)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -306,8 +320,16 @@ impl Policy {
         }
 
         // Store engine/rules for policy-as-code (validated, not executed on load)
-        let engine_s: Option<String> = raw.policy.clone().and_then(|p| p.engine.clone()).or(raw.engine.clone());
-        let rules_raw: Option<Vec<RawRule>> = raw.policy.clone().and_then(|p| p.rules.clone()).or(raw.rules.clone());
+        let engine_s: Option<String> = raw
+            .policy
+            .clone()
+            .and_then(|p| p.engine.clone())
+            .or(raw.engine.clone());
+        let rules_raw: Option<Vec<RawRule>> = raw
+            .policy
+            .clone()
+            .and_then(|p| p.rules.clone())
+            .or(raw.rules.clone());
         if let Some(es) = engine_s {
             if !es.trim().is_empty() {
                 let eng = PolicyEngine::from_str(&es).map_err(|e| AppError::bad_usage(e))?;
@@ -315,13 +337,20 @@ impl Policy {
             }
         }
         // RBAC enterprise (optional)
-        if let Some(rbac) = raw.rbac.clone().or(raw.policy.clone().and_then(|p| p.rbac.clone())) {
+        if let Some(rbac) = raw
+            .rbac
+            .clone()
+            .or(raw.policy.clone().and_then(|p| p.rbac.clone()))
+        {
             if let Some(role_s) = rbac.role {
                 if !role_s.trim().is_empty() {
-                    policy.rbac_role = Some(RbacRole::from_str(&role_s).map_err(|e| AppError::bad_usage(e))?);
+                    policy.rbac_role =
+                        Some(RbacRole::from_str(&role_s).map_err(|e| AppError::bad_usage(e))?);
                 }
             }
-            if let Some(req) = rbac.require_approval { policy.rbac_require_approval = req; }
+            if let Some(req) = rbac.require_approval {
+                policy.rbac_require_approval = req;
+            }
         }
 
         if let Some(rules) = rules_raw {
@@ -330,17 +359,39 @@ impl Policy {
             }
             for raw_r in rules {
                 if raw_r.id.is_empty() || raw_r.id.len() > 64 {
-                    return Err(AppError::bad_usage(format!("invalid rule id '{}'", crate::report::escape_for_display(&raw_r.id))));
+                    return Err(AppError::bad_usage(format!(
+                        "invalid rule id '{}'",
+                        crate::report::escape_for_display(&raw_r.id)
+                    )));
                 }
-                if raw_r.id.len() > 128 || !raw_r.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.') {
-                    return Err(AppError::bad_usage(format!("invalid rule id chars '{}'", crate::report::escape_for_display(&raw_r.id))));
+                if raw_r.id.len() > 128
+                    || !raw_r
+                        .id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+                {
+                    return Err(AppError::bad_usage(format!(
+                        "invalid rule id chars '{}'",
+                        crate::report::escape_for_display(&raw_r.id)
+                    )));
                 }
-                let expr = raw_r.expr.ok_or_else(|| AppError::bad_usage(format!("rule '{}' missing expr", crate::report::escape_for_display(&raw_r.id))))?;
+                let expr = raw_r.expr.ok_or_else(|| {
+                    AppError::bad_usage(format!(
+                        "rule '{}' missing expr",
+                        crate::report::escape_for_display(&raw_r.id)
+                    ))
+                })?;
                 if expr.trim().is_empty() || expr.len() > 4096 {
-                    return Err(AppError::bad_usage(format!("rule '{}' expr empty or too long", crate::report::escape_for_display(&raw_r.id))));
+                    return Err(AppError::bad_usage(format!(
+                        "rule '{}' expr empty or too long",
+                        crate::report::escape_for_display(&raw_r.id)
+                    )));
                 }
                 if expr.contains('\0') {
-                    return Err(AppError::bad_usage(format!("rule '{}' expr contains null", crate::report::escape_for_display(&raw_r.id))));
+                    return Err(AppError::bad_usage(format!(
+                        "rule '{}' expr contains null",
+                        crate::report::escape_for_display(&raw_r.id)
+                    )));
                 }
                 let eng = if let Some(e) = raw_r.engine {
                     PolicyEngine::from_str(&e).map_err(|e| AppError::bad_usage(e))?
@@ -358,16 +409,34 @@ impl Policy {
                     }
                 }
                 let sev = if let Some(s) = raw_r.severity {
-                    crate::scan::Severity::from_str(&s).ok_or_else(|| AppError::bad_usage(format!("rule '{}' invalid severity '{}'", crate::report::escape_for_display(&raw_r.id), crate::report::escape_for_display(&s))))?
+                    crate::scan::Severity::from_str(&s).ok_or_else(|| {
+                        AppError::bad_usage(format!(
+                            "rule '{}' invalid severity '{}'",
+                            crate::report::escape_for_display(&raw_r.id),
+                            crate::report::escape_for_display(&s)
+                        ))
+                    })?
                 } else {
                     crate::scan::Severity::Medium
                 };
-                let msg = raw_r.message.unwrap_or_else(|| format!("policy rule {}", raw_r.id));
+                let msg = raw_r
+                    .message
+                    .unwrap_or_else(|| format!("policy rule {}", raw_r.id));
                 if msg.len() > 512 {
-                    return Err(AppError::bad_usage(format!("rule '{}' message too long", crate::report::escape_for_display(&raw_r.id))));
+                    return Err(AppError::bad_usage(format!(
+                        "rule '{}' message too long",
+                        crate::report::escape_for_display(&raw_r.id)
+                    )));
                 }
                 let fix = raw_r.fix;
-                if let Some(ref f) = fix { if f.len() > 1024 { return Err(AppError::bad_usage(format!("rule '{}' fix too long", crate::report::escape_for_display(&raw_r.id)))); } }
+                if let Some(ref f) = fix {
+                    if f.len() > 1024 {
+                        return Err(AppError::bad_usage(format!(
+                            "rule '{}' fix too long",
+                            crate::report::escape_for_display(&raw_r.id)
+                        )));
+                    }
+                }
                 policy.ascode_rules.push(PolicyRule {
                     id: raw_r.id,
                     engine: eng,

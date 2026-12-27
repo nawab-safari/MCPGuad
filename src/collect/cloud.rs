@@ -6,7 +6,15 @@ use crate::collect::CollectOptions;
 use crate::error::AppError;
 
 const MAX_URL_LEN: usize = 2048;
-const SUPPORTED_PROVIDERS: &[&str] = &["aws", "bedrock", "gcp", "vertex", "openai", "anthropic", "cloud"];
+const SUPPORTED_PROVIDERS: &[&str] = &[
+    "aws",
+    "bedrock",
+    "gcp",
+    "vertex",
+    "openai",
+    "anthropic",
+    "cloud",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloudProvider {
@@ -44,7 +52,10 @@ pub async fn collect_cloud(options: &CollectOptions) -> Result<crate::model::Sna
     // Validate URL if provided
     if let Some(url) = &options.url {
         if url.len() > MAX_URL_LEN {
-            return Err(AppError::bad_usage(format!("cloud URL too long: {} > {MAX_URL_LEN}", url.len())));
+            return Err(AppError::bad_usage(format!(
+                "cloud URL too long: {} > {MAX_URL_LEN}",
+                url.len()
+            )));
         }
         if url.contains('\0') || url.contains('\n') || url.contains('\r') {
             return Err(AppError::bad_usage("cloud URL contains invalid chars"));
@@ -54,10 +65,13 @@ pub async fn collect_cloud(options: &CollectOptions) -> Result<crate::model::Sna
         }
         // Provider-specific URL hints
         match provider {
-            CloudProvider::AwsBedrock if !url.contains("amazonaws.com") && !url.starts_with("https://") => {
+            CloudProvider::AwsBedrock
+                if !url.contains("amazonaws.com") && !url.starts_with("https://") =>
+            {
                 // Not a hard error, just warn via debug (here we still allow)
             }
-            CloudProvider::GcpVertex if !url.contains("googleapis.com") && !url.starts_with("https://") => {}
+            CloudProvider::GcpVertex
+                if !url.contains("googleapis.com") && !url.starts_with("https://") => {}
             _ => {}
         }
     }
@@ -90,20 +104,32 @@ mod tests {
     use super::*;
     #[tokio::test]
     async fn cloud_unknown_provider_rejected() {
-        let opts = crate::collect::CollectOptions{ transport: "unknown-cloud".to_string(), url: Some("https://example.com".to_string()), ..Default::default() };
+        let opts = crate::collect::CollectOptions {
+            transport: "unknown-cloud".to_string(),
+            url: Some("https://example.com".to_string()),
+            ..Default::default()
+        };
         let err = collect_cloud(&opts).await.unwrap_err();
         assert!(err.to_string().contains("not recognized"));
         assert_eq!(err.exit_code().as_i32(), 2);
     }
     #[tokio::test]
     async fn cloud_valid_offline() {
-        let opts = crate::collect::CollectOptions{ transport: "bedrock".to_string(), url: Some("https://bedrock-runtime.us-east-1.amazonaws.com".to_string()), ..Default::default() };
+        let opts = crate::collect::CollectOptions {
+            transport: "bedrock".to_string(),
+            url: Some("https://bedrock-runtime.us-east-1.amazonaws.com".to_string()),
+            ..Default::default()
+        };
         let err = collect_cloud(&opts).await.unwrap_err();
         assert!(err.to_string().contains("not configured") || err.to_string().contains("Bedrock"));
     }
     #[tokio::test]
     async fn cloud_rejects_space_url() {
-        let opts = crate::collect::CollectOptions{ transport: "openai".to_string(), url: Some("https://example.com/with space".to_string()), ..Default::default() };
+        let opts = crate::collect::CollectOptions {
+            transport: "openai".to_string(),
+            url: Some("https://example.com/with space".to_string()),
+            ..Default::default()
+        };
         let err = collect_cloud(&opts).await.unwrap_err();
         assert!(err.to_string().contains("space"));
     }

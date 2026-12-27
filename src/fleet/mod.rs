@@ -40,7 +40,12 @@ pub fn evaluate_fleet(lockfile: &Lockfile, snapshots: &BTreeMap<String, Snapshot
             *by_severity.entry("untracked".to_string()).or_insert(0) += 1;
         }
     }
-    FleetReport{ total: lockfile.servers.len() + snapshots.len(), drifted, clean, by_severity }
+    FleetReport {
+        total: lockfile.servers.len() + snapshots.len(),
+        drifted,
+        clean,
+        by_severity,
+    }
 }
 
 pub fn format_fleet_report(report: &FleetReport, format: &str) -> String {
@@ -50,17 +55,27 @@ pub fn format_fleet_report(report: &FleetReport, format: &str) -> String {
             "drifted": report.drifted,
             "clean": report.clean,
             "by_severity": report.by_severity
-        })).unwrap_or_else(|_| "{}".to_string());
+        }))
+        .unwrap_or_else(|_| "{}".to_string());
     }
     let mut out = String::new();
-    out.push_str(&format!("Fleet: {} total, {} drifted, {} clean\n", report.total, report.drifted.len(), report.clean.len()));
+    out.push_str(&format!(
+        "Fleet: {} total, {} drifted, {} clean\n",
+        report.total,
+        report.drifted.len(),
+        report.clean.len()
+    ));
     if !report.drifted.is_empty() {
         out.push_str(" Drifted:\n");
-        for id in &report.drifted { out.push_str(&format!("  - {}\n", crate::report::escape_for_display(id))); }
+        for id in &report.drifted {
+            out.push_str(&format!("  - {}\n", crate::report::escape_for_display(id)));
+        }
     }
     if !report.by_severity.is_empty() {
         out.push_str(" By severity:\n");
-        for (k,v) in &report.by_severity { out.push_str(&format!("  {}: {}\n", k, v)); }
+        for (k, v) in &report.by_severity {
+            out.push_str(&format!("  {}: {}\n", k, v));
+        }
     }
     out
 }
@@ -71,12 +86,27 @@ mod tests {
     use crate::lockfile::Lockfile;
     use crate::model::{ServerMeta, Snapshot};
     use serde_json::json;
-    fn meta(name: &str) -> ServerMeta { ServerMeta{ name: name.to_string(), version: "1".to_string(), instructions: None, protocol_version: "2026".to_string()} }
+    fn meta(name: &str) -> ServerMeta {
+        ServerMeta {
+            name: name.to_string(),
+            version: "1".to_string(),
+            instructions: None,
+            protocol_version: "2026".to_string(),
+        }
+    }
     #[test]
     fn fleet_clean() {
         let mut lf = Lockfile::new();
-        let snap = Snapshot::new(meta("srv"), vec![json!({"name":"t1","description":"d"})], vec![], vec![], vec![]).unwrap();
-        lf.upsert("srv".to_string(), None, None, snap.clone()).unwrap();
+        let snap = Snapshot::new(
+            meta("srv"),
+            vec![json!({"name":"t1","description":"d"})],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        lf.upsert("srv".to_string(), None, None, snap.clone())
+            .unwrap();
         let mut snaps = BTreeMap::new();
         snaps.insert("srv".to_string(), snap);
         let r = evaluate_fleet(&lf, &snaps);
@@ -86,9 +116,23 @@ mod tests {
     #[test]
     fn fleet_drifted() {
         let mut lf = Lockfile::new();
-        let snap = Snapshot::new(meta("srv"), vec![json!({"name":"t1","description":"d"})], vec![], vec![], vec![]).unwrap();
+        let snap = Snapshot::new(
+            meta("srv"),
+            vec![json!({"name":"t1","description":"d"})],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
         lf.upsert("srv".to_string(), None, None, snap).unwrap();
-        let snap2 = Snapshot::new(meta("srv"), vec![json!({"name":"t1","description":"changed"})], vec![], vec![], vec![]).unwrap();
+        let snap2 = Snapshot::new(
+            meta("srv"),
+            vec![json!({"name":"t1","description":"changed"})],
+            vec![],
+            vec![],
+            vec![],
+        )
+        .unwrap();
         let mut snaps = BTreeMap::new();
         snaps.insert("srv".to_string(), snap2);
         let r = evaluate_fleet(&lf, &snaps);
